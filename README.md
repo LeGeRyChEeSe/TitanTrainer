@@ -38,7 +38,9 @@ Rule of thumb: **dash away from the wheels that touch**. After a diagonal dash, 
 Start **BakkesMod** first, then launch Rocket League and enter **Free Play**.
 
 ### 2. Install the Plugin
-Download `TitanTrainer-vX.Y.Z-windows-x64.zip` from [Releases](https://github.com/LeGeRyChEeSe/TitanTrainer/releases/latest) and extract it into `%APPDATA%\bakkesmod\bakkesmod\`. In game, press `F6` and type `plugin load titantrainer`. To load it at every start, tick it in `F2` > **Plugins** > **Plugin Manager**.
+With the game open, click **Install** on [TitanTrainer's Modify page](https://modifyapp.com/rocket-league/plugins/wzwgk52p-titantrainer): BakkesMod downloads the plugin and turns it on, for the next launches too.
+
+By hand: download `TitanTrainer-vX.Y.Z-windows-x64.zip` from [Releases](https://github.com/LeGeRyChEeSe/TitanTrainer/releases/latest) and extract it into `%APPDATA%\bakkesmod\bakkesmod\`. In game, press `F6` and type `plugin load titantrainer`. To load it at every start, tick it in `F2` > **Plugins** > **Plugin Manager**.
 
 See [docs/INSTALL.md](docs/INSTALL.md) for full details and troubleshooting.
 

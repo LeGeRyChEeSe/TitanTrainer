@@ -29,6 +29,9 @@ BakkesMod cannot inject while Easy Anti-Cheat (EAC) is active. Online playlists 
 
 ## Installing TitanTrainer
 
+### One click
+With the game open, click **Install** on [TitanTrainer's Modify page](https://modifyapp.com/rocket-league/plugins/wzwgk52p-titantrainer). BakkesMod downloads the plugin and turns it on, for the next launches too.
+
 ### From a release
 1. Download `TitanTrainer-vX.Y.Z-windows-x64.zip` from [GitHub Releases](https://github.com/LeGeRyChEeSe/TitanTrainer/releases/latest).
 2. Extract it into `%APPDATA%\bakkesmod\bakkesmod\`. The lessons are inside the DLL, there is nothing else to copy.
