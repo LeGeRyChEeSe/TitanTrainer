@@ -5,7 +5,6 @@ param(
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $DllSource = "$Root\plugin\build\Release\TitanTrainer.dll"
-$DrillsSource = "$Root\drills"
 
 if (-not (Test-Path $BakkesModDir)) {
     throw "BakkesMod directory not found at: $BakkesModDir"
@@ -15,16 +14,16 @@ if (-not (Test-Path $DllSource)) {
 }
 
 $PluginsDir = Join-Path $BakkesModDir "plugins"
-$DataDrillsDir = Join-Path $BakkesModDir "data\TitanTrainer\drills"
 $CfgFile = Join-Path $BakkesModDir "cfg\plugins.cfg"
 
-New-Item -ItemType Directory -Force -Path $PluginsDir, $DataDrillsDir | Out-Null
+New-Item -ItemType Directory -Force -Path $PluginsDir | Out-Null
 
 Write-Host "==> Installing TitanTrainer.dll -> $PluginsDir" -ForegroundColor Cyan
-Copy-Item $DllSource -Destination (Join-Path $PluginsDir "TitanTrainer.dll") -Force
-
-Write-Host "==> Installing drills -> $DataDrillsDir" -ForegroundColor Cyan
-Copy-Item "$DrillsSource\*.json" -Destination $DataDrillsDir -Force
+try {
+    Copy-Item $DllSource -Destination (Join-Path $PluginsDir "TitanTrainer.dll") -Force
+} catch [System.IO.IOException] {
+    throw "TitanTrainer.dll is in use. Run 'plugin unload titantrainer' in the F6 console, then retry."
+}
 
 # Ensure auto-load entry exists in BakkesMod plugins.cfg
 if (Test-Path $CfgFile) {

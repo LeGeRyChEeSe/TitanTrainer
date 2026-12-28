@@ -1,29 +1,27 @@
-param(
-    [string]$Version = "0.1.0"
-)
-
+# Makes the two archives of a release: the plugin itself, and the source code that BakkesPlugins (Modify) builds.
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
-$DllSource = "$Root\plugin\build\Release\TitanTrainer.dll"
+$Dll = "$Root\plugin\build\Release\TitanTrainer.dll"
+if (-not (Test-Path $Dll)) { throw "TitanTrainer.dll not found. Run .\scripts\build.ps1 first." }
 
-if (-not (Test-Path $DllSource)) {
-    throw "TitanTrainer.dll not found. Run .\scripts\build.ps1 first."
+$text = Get-Content "$Root\plugin\version.h" -Raw
+$Version = ("MAJOR", "MINOR", "PATCH" | ForEach-Object { [regex]::Match($text, "VERSION_$_ (\d+)").Groups[1].Value }) -join "."
+
+$Stage = "$Root\dist\stage"
+function New-Zip([string]$Path) {
+    if (Test-Path $Path) { Remove-Item $Path -Force }
+    Compress-Archive -Path "$Stage\*" -DestinationPath $Path
+    Remove-Item $Stage -Recurse -Force
+    Write-Host "==> $Path" -ForegroundColor Green
 }
+if (Test-Path $Stage) { Remove-Item $Stage -Recurse -Force }
 
-$DistDir = "$Root\dist"
-$StageDir = "$DistDir\stage"
-$ZipPath = "$DistDir\TitanTrainer-v$Version-windows-x64.zip"
+New-Item -ItemType Directory -Force "$Stage\plugins" | Out-Null
+Copy-Item $Dll "$Stage\plugins\"
+New-Zip "$Root\dist\TitanTrainer-v$Version-windows-x64.zip"
 
-if (Test-Path $StageDir) { Remove-Item $StageDir -Recurse -Force }
-if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
-
-New-Item -ItemType Directory -Force -Path "$StageDir\plugins", "$StageDir\data\TitanTrainer\drills" | Out-Null
-
-Copy-Item $DllSource -Destination "$StageDir\plugins\TitanTrainer.dll" -Force
-Copy-Item "$Root\drills\*.json" -Destination "$StageDir\data\TitanTrainer\drills\" -Force
-Copy-Item "$Root\README.md", "$Root\LICENSE" -Destination $StageDir -Force
-
-Compress-Archive -Path "$StageDir\*" -DestinationPath $ZipPath -Force
-Remove-Item $StageDir -Recurse -Force
-
-Write-Host "==> Packaged release: $ZipPath" -ForegroundColor Green
+New-Item -ItemType Directory -Force "$Stage\plugin", "$Stage\drills" | Out-Null
+Get-ChildItem "$Root\plugin" -Exclude "build", "*.user" | Copy-Item -Destination "$Stage\plugin" -Recurse
+Copy-Item "$Root\drills\*.json" "$Stage\drills\"
+Copy-Item "$Root\TitanTrainer.sln", "$Root\README.md", "$Root\LICENSE" $Stage
+New-Zip "$Root\dist\TitanTrainer-v$Version-source.zip"

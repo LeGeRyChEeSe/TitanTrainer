@@ -3,6 +3,8 @@
 /dist/
 /out/
 /plugin/build/
+/tools/lab/build/
+__pycache__/
 /tools/extractor/target/
 *.dll
 *.lib
@@ -18,11 +20,6 @@
 # Visual Studio / CMake / IDE
 .vs/
 .vscode/
-CMakeCache.txt
-CMakeFiles/
-cmake_install.cmake
-*.sln
-*.vcxproj*
 *.user
 *.suo
 
@@ -34,3 +31,6 @@ Desktop.ini
 # Secrets / tokens
 .env
 *.local.ps1
+
+# Old experiments, kept on this PC only
+legacy/

@@ -17,45 +17,47 @@ struct Vec3 {
     float z = 0.0f;
 };
 
+// One dash of the sequence: when it happens in the demo, stick direction, and how to do it.
 struct DrillStep {
     float time = 0.0f;
     std::string label;
     std::string hint;
-    std::string action;
+    std::string action; // "jump", "lean", "dash", "info"
+    std::string dir;    // dash direction code: F, FL, FR, L, R, B, BL, BR
 };
 
 struct DrillFrame {
     float t = 0.0f;
-    float x = 0.0f;
-    float y = 0.0f;
-    float z = 0.0f;
-    float pitch = 0.0f;
-    float yaw = 0.0f;
-    float roll = 0.0f;
-    float vx = 0.0f;
-    float vy = 0.0f;
-    float vz = 0.0f;
-    int boost = 33;
+    float x = 0.0f, y = 0.0f, z = 0.0f;
+    float pitch = 0.0f, yaw = 0.0f, roll = 0.0f; // radians, Unreal convention (pitch > 0 nose up, roll > 0 right side down)
+    float vx = 0.0f, vy = 0.0f, vz = 0.0f;
     float throttle = 0.0f;
-    float steer = 0.0f;
+    float stickX = 0.0f; // +1 right
+    float stickY = 0.0f; // +1 up
     bool jump = false;
     bool boosting = false;
     bool handbrake = false;
+    int contacts = 0;
 };
 
 struct Drill {
-    int schemaVersion = 1;
     std::string id;
     std::string name;
-    std::string category;
-    std::string difficulty;
+    std::string kind;        // "lesson" (recorded in game, playable) or "titan" (replay clip)
+    std::string summary;
     std::string sourceReplay;
-    std::string targetPlayer;
     float duration = 0.0f;
-    int fps = 60;
-    Vec3 ballStart{ 0.0f, 0.0f, 92.75f };
+    float goalSpeed = 0.0f;
+    bool mirrored = false;
     std::vector<DrillStep> steps;
     std::vector<DrillFrame> frames;
+
+    bool isLesson() const { return kind == "lesson"; }
+    std::vector<const DrillStep*> dashes() const {
+        std::vector<const DrillStep*> out;
+        for (const auto& s : steps) if (s.action == "dash") out.push_back(&s);
+        return out;
+    }
 };
 
 namespace MiniJson {
@@ -165,6 +167,13 @@ private:
                 case 'n': out.push_back('\n'); break;
                 case 'r': out.push_back('\r'); break;
                 case 't': out.push_back('\t'); break;
+                case 'u': {
+                    if (pos_ + 4 > src_.size()) return false;
+                    long code = std::strtol(src_.substr(pos_, 4).c_str(), nullptr, 16);
+                    pos_ += 4;
+                    out.push_back(code > 0 && code < 128 ? static_cast<char>(code) : '?');
+                    break;
+                }
                 default: out.push_back(esc); break;
                 }
             } else {
@@ -234,126 +243,117 @@ private:
 
 } // namespace MiniJson
 
-inline bool LoadDrillFromFile(const std::string& path, Drill& out) {
-    std::ifstream ifs(path);
-    if (!ifs.is_open()) return false;
-    std::stringstream ss;
-    ss << ifs.rdbuf();
-    std::string content = ss.str();
+// Frame columns, in file order. Frames are stored as plain arrays to keep files small.
+constexpr size_t kFrameColumns = 17;
 
+inline bool LoadDrill(const std::string& content, Drill& out, std::string& error) {
     MiniJson::Value root;
     MiniJson::Parser parser(content);
-    if (!parser.parse(root) || root.type != MiniJson::Value::Type::Object) return false;
+    if (!parser.parse(root) || root.type != MiniJson::Value::Type::Object) { error = "invalid JSON"; return false; }
 
-    const auto* framesNode = root.find("frames");
-    if (!framesNode || framesNode->type != MiniJson::Value::Type::Array || framesNode->arr.empty()) {
-        return false;
-    }
+    const auto* ver = root.find("schema_version");
+    if (!ver || ver->asInt() != 2) { error = "old format (schema_version 2 required)"; return false; }
+
+    const auto* frames = root.find("frames");
+    if (!frames || frames->type != MiniJson::Value::Type::Array || frames->arr.size() < 2) { error = "no frames"; return false; }
 
     Drill d;
-    if (const auto* v = root.find("schema_version")) d.schemaVersion = v->asInt(1);
     if (const auto* v = root.find("id")) d.id = v->asString();
     if (const auto* v = root.find("name")) d.name = v->asString(d.id);
-    if (const auto* v = root.find("category")) d.category = v->asString("speed");
-    if (const auto* v = root.find("difficulty")) d.difficulty = v->asString("medium");
+    if (const auto* v = root.find("kind")) d.kind = v->asString("titan");
+    if (const auto* v = root.find("summary")) d.summary = v->asString();
     if (const auto* v = root.find("source_replay")) d.sourceReplay = v->asString();
-    if (const auto* v = root.find("target_player")) d.targetPlayer = v->asString("Titan");
-    if (const auto* v = root.find("duration")) d.duration = v->asFloat(0.0f);
-    if (const auto* v = root.find("fps")) d.fps = v->asInt(60);
-
-    if (const auto* ball = root.find("ball_start")) {
-        if (const auto* x = ball->find("x")) d.ballStart.x = x->asFloat(0.0f);
-        if (const auto* y = ball->find("y")) d.ballStart.y = y->asFloat(0.0f);
-        if (const auto* z = ball->find("z")) d.ballStart.z = z->asFloat(92.75f);
-    }
+    if (const auto* v = root.find("goal_speed")) d.goalSpeed = v->asFloat();
 
     if (const auto* steps = root.find("steps")) {
-        if (steps->type == MiniJson::Value::Type::Array) {
-            for (const auto& s : steps->arr) {
-                DrillStep st;
-                if (const auto* v = s.find("time")) st.time = v->asFloat(0.0f);
-                if (const auto* v = s.find("label")) st.label = v->asString();
-                if (const auto* v = s.find("hint")) st.hint = v->asString();
-                if (const auto* v = s.find("action")) st.action = v->asString();
-                d.steps.push_back(std::move(st));
-            }
+        for (const auto& s : steps->arr) {
+            DrillStep st;
+            if (const auto* v = s.find("time")) st.time = v->asFloat();
+            if (const auto* v = s.find("label")) st.label = v->asString();
+            if (const auto* v = s.find("hint")) st.hint = v->asString();
+            if (const auto* v = s.find("action")) st.action = v->asString();
+            if (const auto* v = s.find("dir")) st.dir = v->asString();
+            d.steps.push_back(std::move(st));
         }
     }
 
-    d.frames.reserve(framesNode->arr.size());
-    for (const auto& fn : framesNode->arr) {
+    d.frames.reserve(frames->arr.size());
+    float lastT = -1.0f;
+    for (const auto& fn : frames->arr) {
+        if (fn.arr.size() != kFrameColumns) { error = "bad frame width"; return false; }
+        float c[kFrameColumns];
+        for (size_t i = 0; i < kFrameColumns; ++i) {
+            c[i] = fn.arr[i].asFloat();
+            if (!std::isfinite(c[i])) { error = "non-finite value"; return false; }
+        }
+        if (c[0] <= lastT) { error = "frames not in time order"; return false; }
+        lastT = c[0];
         DrillFrame f;
-        if (const auto* v = fn.find("t")) f.t = v->asFloat();
-        if (const auto* v = fn.find("x")) f.x = v->asFloat();
-        if (const auto* v = fn.find("y")) f.y = v->asFloat();
-        if (const auto* v = fn.find("z")) f.z = v->asFloat();
-        if (const auto* v = fn.find("pitch")) f.pitch = v->asFloat();
-        if (const auto* v = fn.find("yaw")) f.yaw = v->asFloat();
-        if (const auto* v = fn.find("roll")) f.roll = v->asFloat();
-        if (const auto* v = fn.find("vx")) f.vx = v->asFloat();
-        if (const auto* v = fn.find("vy")) f.vy = v->asFloat();
-        if (const auto* v = fn.find("vz")) f.vz = v->asFloat();
-        if (const auto* v = fn.find("boost")) f.boost = v->asInt(0);
-        if (const auto* v = fn.find("throttle")) f.throttle = v->asFloat(0.0f);
-        if (const auto* v = fn.find("steer")) f.steer = v->asFloat(0.0f);
-        if (const auto* v = fn.find("jump")) f.jump = v->asBool(false);
-        if (const auto* v = fn.find("boosting")) f.boosting = v->asBool(false);
-        if (const auto* v = fn.find("handbrake")) f.handbrake = v->asBool(false);
+        f.t = c[0]; f.x = c[1]; f.y = c[2]; f.z = c[3];
+        f.pitch = c[4]; f.yaw = c[5]; f.roll = c[6];
+        f.vx = c[7]; f.vy = c[8]; f.vz = c[9];
+        f.throttle = c[10]; f.stickX = c[11]; f.stickY = c[12];
+        f.jump = c[13] > 0.5f; f.boosting = c[14] > 0.5f; f.handbrake = c[15] > 0.5f;
+        f.contacts = static_cast<int>(c[16]);
         d.frames.push_back(f);
     }
-
-    if (d.duration <= 0.0f && !d.frames.empty()) {
-        d.duration = d.frames.back().t;
-    }
-
+    d.duration = d.frames.back().t;
     out = std::move(d);
     return true;
+}
+
+// Left/right mirror of a lesson. Lessons start facing +Y at x = 0.
+inline Drill MirrorDrill(const Drill& src) {
+    constexpr float PI = 3.14159265358979f;
+    Drill d = src;
+    d.mirrored = !src.mirrored;
+    for (auto& f : d.frames) {
+        f.x = -f.x; f.vx = -f.vx;
+        f.yaw = PI - f.yaw; f.roll = -f.roll; f.stickX = -f.stickX;
+    }
+    for (auto& s : d.steps) {
+        for (auto& c : s.dir) c = c == 'L' ? 'R' : c == 'R' ? 'L' : c;
+        for (auto* text : { &s.label, &s.hint }) {
+            std::string r;
+            for (size_t i = 0; i < text->size();) {
+                if (text->compare(i, 5, "RIGHT") == 0) { r += "LEFT"; i += 5; }
+                else if (text->compare(i, 4, "LEFT") == 0) { r += "RIGHT"; i += 4; }
+                else r += (*text)[i++];
+            }
+            *text = r;
+        }
+    }
+    return d;
 }
 
 inline DrillFrame SampleDrillFrame(const Drill& drill, float t) {
     if (drill.frames.empty()) return DrillFrame{};
     if (t <= drill.frames.front().t) return drill.frames.front();
     if (t >= drill.frames.back().t) return drill.frames.back();
-
-    auto it = std::lower_bound(
-        drill.frames.begin(),
-        drill.frames.end(),
-        t,
-        [](const DrillFrame& f, float time) { return f.t < time; }
-    );
+    auto it = std::lower_bound(drill.frames.begin(), drill.frames.end(), t,
+                               [](const DrillFrame& f, float time) { return f.t < time; });
     if (it == drill.frames.begin()) return *it;
     const DrillFrame& b = *it;
     const DrillFrame& a = *(it - 1);
-    float span = std::max(b.t - a.t, 1e-5f);
-    float alpha = std::clamp((t - a.t) / span, 0.0f, 1.0f);
-
-    auto lerp = [alpha](float u, float v) { return u + (v - u) * alpha; };
-    auto lerpAngle = [alpha](float u, float v) {
-        constexpr float PI = 3.14159265358979f;
-        float diff = v - u;
-        while (diff > PI) diff -= 2.0f * PI;
-        while (diff < -PI) diff += 2.0f * PI;
-        return u + diff * alpha;
+    const float k = std::clamp((t - a.t) / std::max(b.t - a.t, 1e-5f), 0.0f, 1.0f);
+    auto lerp = [k](float u, float v) { return u + (v - u) * k; };
+    auto lerpAngle = [k](float u, float v) {
+        return u + std::remainder(v - u, 2.0f * 3.14159265358979f) * k;
     };
+    DrillFrame o = k < 0.5f ? a : b; // buttons, stick and contacts are not blended
+    o.t = t;
+    o.x = lerp(a.x, b.x); o.y = lerp(a.y, b.y); o.z = lerp(a.z, b.z);
+    o.pitch = lerpAngle(a.pitch, b.pitch); o.yaw = lerpAngle(a.yaw, b.yaw); o.roll = lerpAngle(a.roll, b.roll);
+    o.vx = lerp(a.vx, b.vx); o.vy = lerp(a.vy, b.vy); o.vz = lerp(a.vz, b.vz);
+    return o;
+}
 
-    DrillFrame out;
-    out.t = t;
-    out.x = lerp(a.x, b.x);
-    out.y = lerp(a.y, b.y);
-    out.z = lerp(a.z, b.z);
-    out.pitch = lerpAngle(a.pitch, b.pitch);
-    out.yaw = lerpAngle(a.yaw, b.yaw);
-    out.roll = lerpAngle(a.roll, b.roll);
-    out.vx = lerp(a.vx, b.vx);
-    out.vy = lerp(a.vy, b.vy);
-    out.vz = lerp(a.vz, b.vz);
-    out.boost = alpha < 0.5f ? a.boost : b.boost;
-    out.throttle = lerp(a.throttle, b.throttle);
-    out.steer = lerp(a.steer, b.steer);
-    out.jump = alpha < 0.5f ? a.jump : b.jump;
-    out.boosting = alpha < 0.5f ? a.boosting : b.boosting;
-    out.handbrake = alpha < 0.5f ? a.handbrake : b.handbrake;
-    return out;
+inline bool LoadDrillFromFile(const std::string& path, Drill& out, std::string& error) {
+    std::ifstream ifs(path, std::ios::binary);
+    if (!ifs.is_open()) { error = "cannot open file"; return false; }
+    std::stringstream ss;
+    ss << ifs.rdbuf();
+    return LoadDrill(ss.str(), out, error);
 }
 
 } // namespace TitanTrainerData

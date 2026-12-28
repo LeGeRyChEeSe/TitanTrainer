@@ -29,26 +29,20 @@ BakkesMod cannot inject while Easy Anti-Cheat (EAC) is active. Online playlists 
 
 ## Installing TitanTrainer
 
-### Option A: From Source / Local Build
+### From a release
+1. Download `TitanTrainer-vX.Y.Z-windows-x64.zip` from [GitHub Releases](https://github.com/LeGeRyChEeSe/TitanTrainer/releases/latest).
+2. Extract it into `%APPDATA%\bakkesmod\bakkesmod\`. The lessons are inside the DLL, there is nothing else to copy.
+3. In game, press `F6` and type `plugin load titantrainer`.
+4. To load it at every start, tick it in `F2` > **Plugins** > **Plugin Manager**.
+
+### From source
 ```powershell
+.\scripts\build.ps1 -SkipExtractor -SkipExtract
 .\scripts\install.ps1
 ```
-This copies:
-- `TitanTrainer.dll` → `%APPDATA%\bakkesmod\bakkesmod\plugins\TitanTrainer.dll`
-- `drills\*.json` → `%APPDATA%\bakkesmod\bakkesmod\data\TitanTrainer\drills\`
-- Registers `plugin load titantrainer` inside `%APPDATA%\bakkesmod\bakkesmod\cfg\plugins.cfg` (if not already present).
+`install.ps1` copies the DLL and adds `plugin load titantrainer` to `cfg\plugins.cfg`.
 
-### Option B: From a GitHub Release ZIP
-1. Download `TitanTrainer-vX.Y.Z-windows-x64.zip` from GitHub Releases.
-2. Extract it into `%APPDATA%\bakkesmod\bakkesmod\`.
-3. Open `%APPDATA%\bakkesmod\bakkesmod\cfg\plugins.cfg` and verify the line:
-   ```text
-   plugin load titantrainer
-   ```
-4. Reload in the BakkesMod `F6` console (or restart the game):
-   ```text
-   plugin load titantrainer
-   ```
+Your progress is kept in `%APPDATA%\bakkesmod\bakkesmod\data\TitanTrainer`. Lesson files put in its `drills` folder are added to the list (see [DRILL_FORMAT.md](DRILL_FORMAT.md)).
 
 ---
 
@@ -60,7 +54,7 @@ Run the built-in update script from the repository folder:
 .\scripts\update.ps1
 ```
 
-It queries the latest GitHub Release for `LeGeRyChEeSe/TitanTrainer`, compares semantic versions against the installed plugin, downloads the release archive if a newer version is available, and updates both `TitanTrainer.dll` and the bundled drills.
+It downloads the latest GitHub Release of `LeGeRyChEeSe/TitanTrainer` and updates both `TitanTrainer.dll` and the bundled drills.
 
 If you downloaded a new release ZIP manually, simply overwrite the files in `%APPDATA%\bakkesmod\bakkesmod\` and run `plugin reload titantrainer` in the `F6` console.
 
@@ -69,5 +63,6 @@ If you downloaded a new release ZIP manually, simply overwrite the files in `%AP
 ## Troubleshooting
 
 - **Plugin does not appear in `F2 → Plugins`:** Confirm BakkesMod is injected (check the BakkesMod status window) and run `plugin load titantrainer` in the `F6` console.
-- **No drills listed:** Make sure `.json` drill files exist in `%APPDATA%\bakkesmod\bakkesmod\data\TitanTrainer\drills\`, then click **Reload Drills** in the TitanTrainer menu.
+- **No drills listed:** Make sure `.json` drill files exist in `%APPDATA%\bakkesmod\bakkesmod\data\TitanTrainer\drills\`, then click **Reload lessons** in the TitanTrainer menu.
+- **"TitanTrainer.dll is in use" while installing:** run `plugin unload titantrainer` in the `F6` console, install, then `plugin load titantrainer`.
 - **Game speed stays slow after stopping:** Run `sv_soccar_gamespeed 1` in the `F6` console (or press the Stop button in the menu, which resets it automatically).

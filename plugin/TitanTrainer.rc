@@ -1,0 +1,38 @@
+#include <windows.h>
+#include "version.h"
+
+// The lessons, built into the plugin. Numbered from 101 in menu order (see LoadDrills).
+101 RCDATA "..\\drills\\01_lean_dash.json"
+102 RCDATA "..\\drills\\02_free_dash.json"
+103 RCDATA "..\\drills\\03_zigzag.json"
+104 RCDATA "..\\drills\\04_keep_rocking.json"
+105 RCDATA "..\\drills\\05_supersonic.json"
+106 RCDATA "..\\drills\\06_endless.json"
+107 RCDATA "..\\drills\\titan_1_acceleration.json"
+108 RCDATA "..\\drills\\titan_2_supersonic.json"
+109 RCDATA "..\\drills\\titan_3_turn.json"
+110 RCDATA "..\\drills\\titan_4_longest.json"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION VERSION_MAJOR,VERSION_MINOR,VERSION_PATCH,0
+ PRODUCTVERSION VERSION_MAJOR,VERSION_MINOR,VERSION_PATCH,0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "FileDescription", "TitanTrainer, a BakkesMod plugin"
+            VALUE "FileVersion", TITAN_TRAINER_VERSION
+            VALUE "LegalCopyright", "MIT License"
+            VALUE "OriginalFilename", "TitanTrainer.dll"
+            VALUE "ProductName", "TitanTrainer"
+            VALUE "ProductVersion", TITAN_TRAINER_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

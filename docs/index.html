@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TitanTrainer: learn Titan's ground dashes in Rocket League</title>
+<meta name="description" content="A free BakkesMod plugin that teaches the ground dash chains the Titan bot uses to go supersonic without boost.">
+<meta property="og:title" content="TitanTrainer">
+<meta property="og:description" content="Learn the ground dash chains the Titan bot uses to go supersonic without boost.">
+<meta property="og:image" content="https://legerycheese.github.io/TitanTrainer/media/banner.jpg">
+<link rel="icon" href="media/icon.png">
+<style>
+@font-face { font-family: Saira; src: url(media/saira.woff2) format("woff2"); font-weight: 400 800; font-stretch: 75% 125%; font-display: swap; }
+:root { color-scheme: dark; --bg: #0d111c; --surface: #1d2436; --raised: #2a344d; --line: #343f5c; --text: #f1f5ff; --muted: #a9b4d0; --ink: #090e18; --accent: #38bdf8; --go: #34e06e; --wait: #ffc42e; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 1.0625rem/1.6 Saira, system-ui, sans-serif; }
+[lang=fr] .en, [lang=en] .fr { display: none; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--wait); outline-offset: 3px; }
+h1, h2 { font-stretch: 78%; font-weight: 800; line-height: 1.02; letter-spacing: -.01em; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2.75rem, 8vw, 5.5rem); }
+h2 { font-size: clamp(2rem, 5vw, 3.25rem); }
+h3 { font-size: 1.25rem; font-weight: 700; margin: 0 0 4px; }
+p { margin: 0; max-width: 62ch; }
+.muted { color: var(--muted); }
+header { position: absolute; inset: 0 0 auto; z-index: 2; }
+header .wrap { display: flex; align-items: center; gap: 20px; padding-top: 18px; }
+.brand { font-weight: 800; font-size: 1.125rem; margin-right: auto; }
+header a { color: var(--text); text-underline-offset: 4px; }
+.lang { display: flex; }
+button { font: inherit; color: var(--text); cursor: pointer; }
+.lang button { background: var(--surface); border: 0; padding: 6px 14px; min-height: 40px; }
+.lang button:first-child { border-radius: 10px 0 0 10px; } .lang button:last-child { border-radius: 0 10px 10px 0; }
+.lang [aria-pressed=true], .tabs [aria-selected=true] { background: var(--accent); color: var(--ink); font-weight: 700; }
+.hero { position: relative; min-height: min(92vh, 860px); display: flex; align-items: flex-end; overflow: hidden; }
+.hero video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, var(--bg) 2%, rgb(13 17 28 / .72) 38%, rgb(13 17 28 / .1) 70%, rgb(13 17 28 / .55)); }
+.hero .wrap { position: relative; z-index: 1; width: 100%; padding-bottom: 56px; }
+.hero p { font-size: 1.25rem; margin: 18px 0 28px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.btn { display: inline-flex; align-items: center; min-height: 50px; padding: 0 24px; border-radius: 12px; font-weight: 700; text-decoration: none; background: var(--raised); color: var(--text); }
+.btn.main { background: var(--go); color: var(--ink); }
+.btn:hover { filter: brightness(1.12); }
+.small { font-size: .9375rem !important; margin: 16px 0 0 !important; }
+section { padding: 88px 0; }
+section + section { border-top: 1px solid var(--line); }
+.two { display: grid; grid-template-columns: 5fr 7fr; gap: 48px; align-items: center; }
+.two.flip { grid-template-columns: 7fr 5fr; } .two.flip > :first-child { order: 2; }
+.media { width: 100%; height: auto; display: block; border-radius: 14px; background: var(--surface); }
+ol.moves { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 20px; }
+ol.moves li { display: grid; grid-template-columns: 52px 1fr; gap: 16px; }
+.tile { width: 52px; height: 52px; border-radius: 12px; background: var(--raised); display: grid; place-items: center; }
+.tile svg { width: 30px; height: 30px; fill: none; stroke: var(--text); stroke-width: 3.5; stroke-linecap: square; }
+li:last-child > .tile { background: var(--go); } li:last-child > .tile svg { stroke: var(--ink); }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 32px 0 16px; }
+.tabs button { background: var(--surface); border: 0; border-radius: 10px; padding: 9px 16px; min-height: 44px; }
+.tabs button:hover { background: var(--raised); } .tabs [aria-selected=true]:hover { background: var(--accent); }
+.chart { background: var(--surface); border-radius: 14px; padding: 20px; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--muted); font-size: 15px; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin-top: 48px; }
+ol.steps { margin: 28px 0 0; padding-left: 1.4em; display: grid; gap: 16px; } ol.steps li::marker { font-weight: 800; color: var(--accent); }
+code { background: var(--raised); border-radius: 6px; padding: 2px 7px; font: 600 .92em ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.note { margin-top: 32px; background: var(--wait); color: var(--ink); border-radius: 14px; padding: 18px 22px; max-width: none; font-weight: 500; }
+footer { border-top: 1px solid var(--line); padding: 32px 0 48px; }
+@media (max-width: 860px) { .two, .two.flip, .facts { grid-template-columns: 1fr; gap: 32px; } .two.flip > :first-child { order: 0; } section { padding: 60px 0; } .chart { padding: 10px; } .chart text { font-size: 24px; } header .hide { display: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <span class="brand">TitanTrainer</span>
+  <a class="hide" href="#install"><span class="en">Install</span><span class="fr">Installer</span></a>
+  <a class="hide" href="https://github.com/LeGeRyChEeSe/TitanTrainer">GitHub</a>
+  <div class="lang" role="group" aria-label="Language"><button type="button" data-lang="en" aria-label="English">EN</button><button type="button" data-lang="fr" aria-label="Français">FR</button></div>
+</div></header>
+
+<main>
+<div class="hero">
+  <video src="media/hero.mp4" poster="media/hero.jpg" muted loop playsinline autoplay aria-hidden="true"></video>
+  <div class="wrap">
+    <h1><span class="en">Go supersonic<br>without boost</span><span class="fr">Supersonique<br>sans boost</span></h1>
+    <p><span class="en">Titan, the bot that beats pros, never stops dashing on the ground. TitanTrainer is a free BakkesMod plugin that teaches you how, one dash at a time.</span><span class="fr">Titan, le bot qui bat des pros, n'arrête jamais de dasher au sol. TitanTrainer est un plugin BakkesMod gratuit qui t'apprend à faire pareil, un dash à la fois.</span></p>
+    <div class="actions">
+      <a class="btn main" href="https://github.com/LeGeRyChEeSe/TitanTrainer/releases/latest"><span class="en">Download for Windows</span><span class="fr">Télécharger pour Windows</span></a>
+      <a class="btn" href="#install"><span class="en">How to install</span><span class="fr">Comment l'installer</span></a>
+    </div>
+    <p class="small muted"><span class="en">Epic Games and Steam. Free Play only, offline.</span><span class="fr">Epic Games et Steam. En jeu libre uniquement, hors ligne.</span></p>
+  </div>
+</div>
+
+<section><div class="wrap two">
+  <div>
+    <h2><span class="en">One jump, then only dashes</span><span class="fr">Un saut, puis que des dashs</span></h2>
+    <ol class="moves">
+      <li><span class="tile"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 21V5M9 12l7-7 7 7M6 28h20"/></svg></span><div><h3><span class="en">Tap jump</span><span class="fr">Petit saut</span></h3><p class="muted"><span class="en">A short tap while rolling. You want a low hop.</span><span class="fr">Un appui bref en roulant. Il faut rester bas.</span></p></div></li>
+      <li><span class="tile"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 14l18-7 4 11-18 7zM4 29h24"/></svg></span><div><h3><span class="en">Lean the car</span><span class="fr">Penche la voiture</span></h3><p class="muted"><span class="en">So that it lands on two wheels, not four.</span><span class="fr">Pour atterrir sur deux roues, pas sur quatre.</span></p></div></li>
+      <li><span class="tile"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 27V5M8 13l8-8 8 8"/></svg></span><div><h3><span class="en">Dash off the grass</span><span class="fr">Dashe depuis l'herbe</span></h3><p class="muted"><span class="en">With only one or two wheels down, the flip turns into speed. If the car rocks back onto two wheels, press again: it dashes again, without a jump.</span><span class="fr">Avec une ou deux roues au sol, l'esquive se change en vitesse. Si la voiture rebascule sur deux roues, rappuie : elle redashe, sans sauter.</span></p></div></li>
+    </ol>
+  </div>
+  <video class="media" src="media/demo.mp4" poster="media/demo.jpg" width="1280" height="720" muted loop playsinline autoplay controls aria-label="Guided demo of the second lesson"></video>
+</div></section>
+
+<section><div class="wrap">
+  <h2><span class="en">Six lessons, from one dash to seven</span><span class="fr">Six leçons, d'un dash à sept</span></h2>
+  <p class="muted" style="margin-top:14px"><span class="en">Each one was recorded in the real game physics. The curve is the speed of the car, each marker is a dash.</span><span class="fr">Chacune a été enregistrée dans la vraie physique du jeu. La courbe montre la vitesse de la voiture, chaque repère est un dash.</span></p>
+  <div class="tabs" role="tablist"></div>
+  <div class="chart" id="chart" role="tabpanel"></div>
+</div></section>
+
+<section><div class="wrap two flip">
+  <div>
+    <h2><span class="en">A coach that sees every wheel</span><span class="fr">Un coach qui voit chaque roue</span></h2>
+    <p style="margin-top:18px"><span class="en">The card turns green at the exact moment the dash will work. When you miss, it tells you why: too early, too late, too flat, wrong way.</span><span class="fr">La carte passe au vert au moment exact où le dash va marcher. Si tu rates, elle te dit pourquoi : trop tôt, trop tard, trop à plat, mauvais sens.</span></p>
+    <p style="margin-top:16px"><span class="en">Start in slow motion. The game speeds up as you succeed and slows down when you struggle. A see-through copy of your car shows the run beside you.</span><span class="fr">Commence au ralenti. Le jeu accélère quand tu réussis et ralentit quand tu bloques. Une copie transparente de ta voiture montre le parcours à côté de toi.</span></p>
+  </div>
+  <video class="media" src="media/practice.mp4" poster="media/practice.jpg" width="1280" height="720" muted loop playsinline autoplay controls aria-label="Practice with the coach"></video>
+</div>
+<div class="wrap facts">
+  <div><h3><span class="en">Watch Titan itself</span><span class="fr">Regarde Titan lui-même</span></h3><p class="muted"><span class="en">Four sequences taken from its replays, up to 31 dashes in a row.</span><span class="fr">Quatre séquences tirées de ses replays, jusqu'à 31 dashs d'affilée.</span></p></div>
+  <div><h3><span class="en">Controller, keyboard or mouse</span><span class="fr">Manette, clavier ou souris</span></h3><p class="muted"><span class="en">Everything can be done from the controller, with PlayStation or Xbox buttons on screen.</span><span class="fr">Tout se fait à la manette, avec les boutons PlayStation ou Xbox à l'écran.</span></p></div>
+  <div><h3><span class="en">Six languages</span><span class="fr">Six langues</span></h3><p class="muted"><span class="en">English, French, Spanish, German, Italian and Portuguese.</span><span class="fr">Français, anglais, espagnol, allemand, italien et portugais.</span></p></div>
+</div></section>
+
+<section><div class="wrap two">
+  <div>
+    <h2><span class="en">Straight from the main menu</span><span class="fr">Directement depuis le menu principal</span></h2>
+    <p style="margin-top:18px"><span class="en">Click TITAN TRAINER or press L1 / LB, and Free Play opens with the lessons. Your best speed is kept for each one.</span><span class="fr">Clique sur TITAN TRAINER ou appuie sur L1 / LB : le jeu libre s'ouvre avec les leçons. Ta meilleure vitesse est gardée pour chacune.</span></p>
+  </div>
+  <img class="media" src="media/menu.jpg" width="1280" height="720" loading="lazy" alt="The TitanTrainer lesson menu">
+</div></section>
+
+<section id="install"><div class="wrap">
+  <h2><span class="en">Install</span><span class="fr">Installer</span></h2>
+  <ol class="steps">
+    <li><p><span class="en">Install <a href="https://bakkesmod.com/">BakkesMod</a>.</span><span class="fr">Installe <a href="https://bakkesmod.com/">BakkesMod</a>.</span></p></li>
+    <li><p><span class="en">Download the <a href="https://github.com/LeGeRyChEeSe/TitanTrainer/releases/latest">latest version</a> and extract it into <code>%APPDATA%\bakkesmod\bakkesmod</code></span><span class="fr">Télécharge la <a href="https://github.com/LeGeRyChEeSe/TitanTrainer/releases/latest">dernière version</a> et extrais-la dans <code>%APPDATA%\bakkesmod\bakkesmod</code></span></p></li>
+    <li><p><span class="en">Start Rocket League without its anti-cheat: add <code>-noeac</code> to the launch options in Epic Games or Steam.</span><span class="fr">Lance Rocket League sans son anti-triche : ajoute <code>-noeac</code> aux options de lancement dans Epic Games ou Steam.</span></p></li>
+    <li><p><span class="en">In game, press <code>F6</code>, type <code>plugin load titantrainer</code> and press Enter. To load it at every start, tick it in <code>F2</code> > Plugins > Plugin Manager.</span><span class="fr">En jeu, appuie sur <code>F6</code>, tape <code>plugin load titantrainer</code> puis Entrée. Pour le charger à chaque lancement, coche-le dans <code>F2</code> > Plugins > Plugin Manager.</span></p></li>
+  </ol>
+  <p class="note"><span class="en">TitanTrainer only works offline, in Free Play. It gives no advantage online. To play online again, remove <code style="background:#0002">-noeac</code>.</span><span class="fr">TitanTrainer ne marche que hors ligne, en jeu libre. Il ne donne aucun avantage en ligne. Pour rejouer en ligne, retire <code style="background:#0002">-noeac</code>.</span></p>
+</div></section>
+</main>
+
+<footer><div class="wrap"><p class="muted small" style="margin:0!important"><span class="en">Free and open source, MIT License. <a href="https://github.com/LeGeRyChEeSe/TitanTrainer">Source code</a>. Not affiliated with Psyonix, Epic Games or the authors of Titan.</span><span class="fr">Gratuit et open source, licence MIT. <a href="https://github.com/LeGeRyChEeSe/TitanTrainer">Code source</a>. Sans lien avec Psyonix, Epic Games ou les auteurs de Titan.</span></p></div></footer>
+
+<script src="lessons.js"></script>
+<script>
+const root = document.documentElement, tabs = document.querySelector(".tabs"), chart = document.getElementById("chart");
+const turn = { F: 0, FR: 45, R: 90, BR: 135, B: 180, BL: 225, L: 270, FL: 315 };
+let lang = "en", shown = 5;
+
+function draw() {
+  const l = LESSONS[shown], W = 1000, H = 340, x0 = 70, x1 = 985, y0 = 70, y1 = 300, top = 2400;
+  const end = l.speed.at(-1)[0], X = t => x0 + (x1 - x0) * t / end, Y = v => y1 - (y1 - y0) * v / top;
+  const at = t => l.speed.reduce((a, b) => Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a)[1];
+  const word = lang === "fr" ? "supersonique, 2200 uu/s" : "supersonic, 2200 uu/s";
+  chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${l[lang]}: ${l.dash.length} dashes, ${Math.max(...l.speed.map(s => s[1]))} uu/s">
+    <line x1="${x0}" x2="${x1}" y1="${Y(2200)}" y2="${Y(2200)}" stroke="var(--wait)" stroke-width="2" stroke-dasharray="6 6"/>
+    <text x="${x0 + 8}" y="${Y(2200) - 10}" style="fill:var(--wait)">${word}</text>
+    ${[0, 1000].map(v => `<line x1="${x0}" x2="${x1}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${x0 - 10}" y="${Y(v) + 5}" text-anchor="end">${v}</text>`).join("")}
+    <polyline fill="none" stroke="var(--accent)" stroke-width="4" stroke-linejoin="round" points="${l.speed.map(s => X(s[0]).toFixed(1) + "," + Y(s[1]).toFixed(1)).join(" ")}"/>
+    ${l.dash.map(([t, d]) => `<line x1="${X(t)}" x2="${X(t)}" y1="42" y2="${Y(at(t))}" stroke="var(--go)" stroke-width="2"/><g transform="translate(${X(t)} 26) rotate(${turn[d]})"><path d="M0 11V-9M-7-2l7-8 7 8" fill="none" stroke="var(--go)" stroke-width="4"/></g><circle cx="${X(t)}" cy="${Y(at(t))}" r="6" fill="var(--go)"/>`).join("")}
+    <text x="${x1}" y="${H - 12}" text-anchor="end">${end.toLocaleString(lang, { maximumFractionDigits: 1 })} s</text></svg>`;
+  tabs.innerHTML = LESSONS.map((m, i) => `<button type="button" role="tab" aria-controls="chart" aria-selected="${i === shown}" data-i="${i}">${i + 1}. ${m[lang]}</button>`).join("");
+}
+function setLang(l) {
+  lang = root.lang = l;
+  document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === l));
+  draw();
+}
+tabs.addEventListener("click", e => { const b = e.target.closest("button"); if (b) { shown = +b.dataset.i; draw(); tabs.children[shown].focus(); } });
+document.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => { setLang(b.dataset.lang); history.replaceState(null, "", b.dataset.lang === "fr" ? "?lang=fr" : "./"); }));
+const asked = new URLSearchParams(location.search).get("lang");
+setLang(asked === "fr" || (!asked && navigator.language.startsWith("fr")) ? "fr" : "en");
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) document.querySelectorAll("video").forEach(v => { v.autoplay = false; v.pause(); });
+</script>
+</body>
+</html>

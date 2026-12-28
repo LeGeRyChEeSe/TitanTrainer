@@ -32,10 +32,10 @@ if (-not $SkipExtract) {
 
 if (-not $SkipPlugin) {
     Write-Host "==> Configuring & building TitanTrainer.dll (Release x64)..." -ForegroundColor Cyan
-    $buildDir = "$Root\plugin\build"
-    cmake -S "$Root\plugin" -B $buildDir -A x64
-    if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
-    cmake --build $buildDir --config Release
-    if ($LASTEXITCODE -ne 0) { throw "CMake build failed" }
-    Write-Host "==> Built: $buildDir\Release\TitanTrainer.dll" -ForegroundColor Green
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+    if (-not $msbuild) { throw "Visual Studio 2022 with 'Desktop development with C++' is required." }
+    & $msbuild "$Root\TitanTrainer.sln" -p:Configuration=Release -p:Platform=x64 -m -nologo -v:m
+    if ($LASTEXITCODE -ne 0) { throw "Plugin build failed" }
+    Write-Host "==> Built: $Root\plugin\build\Release\TitanTrainer.dll" -ForegroundColor Green
 }

@@ -2,7 +2,9 @@ param(
     [string]$GroupId = "titan-test-duz263yqc0",
     [string]$ApiKey = $env:BALLCHASING_TOKEN,
     [string]$OutputDir = (Join-Path (Split-Path -Parent $PSScriptRoot) "replays"),
-    [int]$MaxReplays = 20
+    [int]$MaxReplays = 20,
+    [int]$DelayMs = 1500,
+    [int]$MaxRetries = 4
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,13 +30,42 @@ foreach ($r in $resp.list) {
     $id = $r.id
     $outFile = Join-Path $OutputDir "$id.replay"
     if (Test-Path $outFile) {
-        Write-Host "  [SKIP] $id.replay already exists" -ForegroundColor DarkGray
-        continue
+        if ((Get-Item $outFile).Length -gt 0) {
+            Write-Host "  [SKIP] $id.replay already exists" -ForegroundColor DarkGray
+            continue
+        }
+        Remove-Item $outFile -Force
     }
-    Write-Host "  [DL]   $id.replay ..." -ForegroundColor Cyan
+
     $dlUrl = "https://ballchasing.com/api/replays/$id/file"
-    Invoke-WebRequest -Uri $dlUrl -Headers $headers -OutFile $outFile -UseBasicParsing -TimeoutSec 30
-    Start-Sleep -Milliseconds 350
+    $downloaded = $false
+    $waitSec = 5
+
+    for ($attempt = 1; $attempt -le $MaxRetries; $attempt++) {
+        try {
+            Write-Host "  [DL]   $id.replay (attempt $attempt/$MaxRetries)..." -ForegroundColor Cyan
+            Invoke-WebRequest -Uri $dlUrl -Headers $headers -OutFile $outFile -UseBasicParsing -TimeoutSec 30
+            $downloaded = $true
+            break
+        } catch {
+            if (Test-Path $outFile) { Remove-Item $outFile -Force -ErrorAction SilentlyContinue }
+            $statusCode = $null
+            if ($_.Exception.Response) {
+                $statusCode = [int]$_.Exception.Response.StatusCode
+            }
+            if ($statusCode -eq 429 -and $attempt -lt $MaxRetries) {
+                Write-Host "  [WAIT] Rate limited (429). Retrying in ${waitSec}s..." -ForegroundColor Yellow
+                Start-Sleep -Seconds $waitSec
+                $waitSec = $waitSec * 2
+            } else {
+                throw
+            }
+        }
+    }
+
+    if ($downloaded) {
+        Start-Sleep -Milliseconds $DelayMs
+    }
 }
 
 Write-Host "Done! Now run .\scripts\build.ps1 -SkipPlugin to regenerate drills from all downloaded replays." -ForegroundColor Green
