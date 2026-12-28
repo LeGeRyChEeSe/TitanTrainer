@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "target_player": "Titan",
+  "drill_count": 12,
+  "drills": [
+    {
+      "id": "titan_kickoff_01",
+      "file": "titan_kickoff_01.json",
+      "name": "Kickoff Speed Sequence #1 (ce2e555d)",
+      "category": "kickoff",
+      "difficulty": "medium",
+      "duration": 2.38,
+      "source_replay": "ce2e555d-a01a-44f7-971b-1fe874a6472d.replay"
+    },
+    {
+      "id": "titan_kickoff_02",
+      "file": "titan_kickoff_02.json",
+      "name": "Kickoff Speed Sequence #2 (ce2e555d)",
+      "category": "kickoff",
+      "difficulty": "medium",
+      "duration": 2.38,
+      "source_replay": "ce2e555d-a01a-44f7-971b-1fe874a6472d.replay"
+    },
+    {
+      "id": "titan_kickoff_03",
+      "file": "titan_kickoff_03.json",
+      "name": "Kickoff Speed Sequence #3 (ce2e555d)",
+      "category": "kickoff",
+      "difficulty": "medium",
+      "duration": 2.38,
+      "source_replay": "ce2e555d-a01a-44f7-971b-1fe874a6472d.replay"
+    },
+    {
+      "id": "titan_turn_04",
+      "file": "titan_turn_04.json",
+      "name": "Powerslide Recovery Turn #4 (ce2e555d)",
+      "category": "turn",
+      "difficulty": "easy",
+      "duration": 2.38,
+      "source_replay": "ce2e555d-a01a-44f7-971b-1fe874a6472d.replay"
+    },
+    {
+      "id": "titan_turn_05",
+      "file": "titan_turn_05.json",
+      "name": "Powerslide Recovery Turn #5 (ce2e555d)",
+      "category": "turn",
+      "difficulty": "easy",
+      "duration": 2.38,
+      "source_replay": "ce2e555d-a01a-44f7-971b-1fe874a6472d.replay"
+    },
+    {
+      "id": "titan_turn_06",
+      "file": "titan_turn_06.json",
+      "name": "Powerslide Recovery Turn #6 (ce2e555d)",
+      "category": "turn",
+      "difficulty": "easy",
+      "duration": 2.38,
+      "source_replay": "ce2e555d-a01a-44f7-971b-1fe874a6472d.replay"
+    },
+    {
+      "id": "titan_recovery_07",
+      "file": "titan_recovery_07.json",
+      "name": "Wall / Air Recovery #7 (ce2e555d)",
+      "category": "recovery",
+      "difficulty": "hard",
+      "duration": 2.38,
+      "source_replay": "ce2e555d-a01a-44f7-971b-1fe874a6472d.replay"
+    },
+    {
+      "id": "titan_kickoff_08",
+      "file": "titan_kickoff_08.json",
+      "name": "Kickoff Speed Sequence #8 (ce2e555d)",
+      "category": "kickoff",
+      "difficulty": "medium",
+      "duration": 2.38,
+      "source_replay": "ce2e555d-a01a-44f7-971b-1fe874a6472d.replay"
+    },
+    {
+      "id": "titan_kickoff_09",
+      "file": "titan_kickoff_09.json",
+      "name": "Kickoff Speed Sequence #9 (ce2e555d)",
+      "category": "kickoff",
+      "difficulty": "medium",
+      "duration": 2.38,
+      "source_replay": "ce2e555d-a01a-44f7-971b-1fe874a6472d.replay"
+    },
+    {
+      "id": "titan_kickoff_10",
+      "file": "titan_kickoff_10.json",
+      "name": "Kickoff Speed Sequence #10 (ce2e555d)",
+      "category": "kickoff",
+      "difficulty": "medium",
+      "duration": 2.38,
+      "source_replay": "ce2e555d-a01a-44f7-971b-1fe874a6472d.replay"
+    },
+    {
+      "id": "titan_turn_11",
+      "file": "titan_turn_11.json",
+      "name": "Powerslide Recovery Turn #11 (ce2e555d)",
+      "category": "turn",
+      "difficulty": "easy",
+      "duration": 2.38,
+      "source_replay": "ce2e555d-a01a-44f7-971b-1fe874a6472d.replay"
+    },
+    {
+      "id": "titan_turn_12",
+      "file": "titan_turn_12.json",
+      "name": "Powerslide Recovery Turn #12 (ce2e555d)",
+      "category": "turn",
+      "difficulty": "easy",
+      "duration": 2.38,
+      "source_replay": "ce2e555d-a01a-44f7-971b-1fe874a6472d.replay"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+name: Build & Check
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  extractor:
+    name: Build Rust Replay Extractor
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build extractor (release)
+        working-directory: tools/extractor
+        run: cargo build --release
+      - name: Upload extractor binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: titan-extractor-windows-x64
+          path: tools/extractor/target/release/titan-extractor.exe

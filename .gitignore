@@ -1,0 +1,36 @@
+# Build artifacts
+/build/
+/dist/
+/out/
+/plugin/build/
+/tools/extractor/target/
+*.dll
+*.lib
+*.exp
+*.pdb
+*.obj
+*.exe
+
+# Local replays (large binary files, not committed to Git)
+/replays/*.replay
+!/replays/.gitkeep
+
+# Visual Studio / CMake / IDE
+.vs/
+.vscode/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+*.sln
+*.vcxproj*
+*.user
+*.suo
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Secrets / tokens
+.env
+*.local.ps1
