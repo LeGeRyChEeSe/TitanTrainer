@@ -116,7 +116,7 @@ footer { border-top: 1px solid var(--line); padding: 32px 0 48px; }
 <section id="console"><div class="wrap">
   <h2><span class="en">On console? Learn with the video</span><span class="fr">Sur console ? Apprends avec la vidéo</span></h2>
   <p style="margin-top:14px"><span class="en">BakkesMod only runs on PC, but the dashes work on PlayStation, Xbox and Switch too. This video is Lesson Pack 1: the same six lessons in slow motion, then at real speed, with the common mistakes and what the coach says about them.</span><span class="fr">BakkesMod ne marche que sur PC, mais les dashs fonctionnent aussi sur PlayStation, Xbox et Switch. Cette vidéo est le pack de leçons n° 1 : les six mêmes leçons au ralenti, puis à vitesse réelle, avec les erreurs courantes et ce qu'en dit le coach. Les textes de la vidéo sont en anglais.</span></p>
-  <iframe class="media player" id="player" src="https://www.youtube-nocookie.com/embed/UM0FH0vPD54?rel=0" title="Titan Dash Tutorial: 6 Lessons in Slow Motion" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+  <iframe class="media player" id="player" src="https://www.youtube-nocookie.com/embed/UM0FH0vPD54?rel=0&amp;enablejsapi=1" title="Titan Dash Tutorial: 6 Lessons in Slow Motion" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
   <div class="tabs" id="chapters" role="group" aria-label="Lessons in the video" style="margin-bottom:0"></div>
   <p class="muted small"><span class="en">Pick a lesson, repeat it in Free Play until it feels natural, then move on. It is hard to master: expect to miss a lot at first. <a href="https://youtu.be/UM0FH0vPD54">Watch on YouTube</a></span><span class="fr">Choisis une leçon, répète-la en jeu libre jusqu'à ce qu'elle vienne toute seule, puis passe à la suivante. C'est dur à maîtriser : tu vas beaucoup rater au début. <a href="https://youtu.be/UM0FH0vPD54">Voir sur YouTube</a></span></p>
 </div></section>
@@ -178,7 +178,7 @@ function draw() {
   tabs.innerHTML = LESSONS.map((m, i) => `<button type="button" role="tab" aria-controls="chart" aria-selected="${i === shown}" data-i="${i}">${i + 1}. ${m[lang]}</button>`).join("");
 }
 const chapters = document.getElementById("chapters"), starts = [18, 85, 132, 181, 233, 291];
-chapters.addEventListener("click", e => { const b = e.target.closest("button"); if (b) document.getElementById("player").contentWindow.location.replace(`https://www.youtube-nocookie.com/embed/UM0FH0vPD54?rel=0&autoplay=1&start=${b.dataset.t}`); });
+chapters.addEventListener("click", e => { const b = e.target.closest("button"); if (b) for (const [func, args] of [["seekTo", [+b.dataset.t, true]], ["playVideo", []]]) document.getElementById("player").contentWindow.postMessage(JSON.stringify({ event: "command", func, args }), "https://www.youtube-nocookie.com"); });
 function setLang(l) {
   lang = root.lang = l;
   document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === l));
