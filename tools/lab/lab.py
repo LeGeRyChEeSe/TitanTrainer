@@ -14,6 +14,11 @@ def row(ticks, throttle=1, fwd=0, side=0, roll=0, jump=0, boost=0, slide=0):
     return (ticks, throttle, side, -fwd, side, roll, jump, boost, slide)
 
 
+def roll_wait(deg, above=False):
+    """ticks value for row(): wait until a dodge is ready and the roll is <= deg (or >= deg), like a player watching the card."""
+    return -(3300 if above else 3000) - (100 + round(deg))
+
+
 def chain(dashes, lean=10, tail=(12, 60), side=1):
     """Hop, lean (air roll), release, then dash with powerslide held from the first dash on
     (measured: sliding on the first wheel contact shrinks the next window from 13+ ticks to about 6). dashes: [(direction, extra ticks to wait once the dodge is ready)]."""
@@ -26,6 +31,28 @@ def chain(dashes, lean=10, tail=(12, 60), side=1):
         fwd, s = STICK[d]
         rows.append(row(3, fwd=fwd, side=s * side, jump=1, slide=1))
     return rows + [row(tail[0], slide=1), row(tail[1])]
+
+
+def pad(ticks, side=0, fwd=0, slide=0, jump=0):
+    """What a controller sends: with powerslide held the stick rolls the car in the air, without it the stick turns it."""
+    return (ticks, 1, side, -fwd, 0 if slide else side, side if slide else 0, jump, 0, slide)
+
+
+def turn_chain(dashes, side=1, lean=10, steer=8, tail=(12, 60)):
+    """Titan's turn: hop, lean away from the turn, steer into it in the air, then dash. Powerslide + stick into the turn before
+    a sideways dash, stick alone before a diagonal one. dashes: [(direction, extra ticks, roll to wait for or None)], for side = 1
+    (leaning right, turning left)."""
+    rows = [pad(20), pad(3, jump=1), pad(1, slide=1), pad(lean, side=side, slide=1), pad(steer, side=-side), pad(-170)]
+    for i, (d, delay, wait) in enumerate(dashes):
+        slide = int(len(d) == 1)
+        if i:
+            ticks = -2050 if wait is None else roll_wait(wait * side, above=(i > 1) == (side > 0))
+            rows += [pad(3, side=-side, slide=slide), pad(ticks, side=-side, slide=slide)]
+            if delay:
+                rows.append(pad(delay, side=-side, slide=slide))
+        fwd, s = STICK[d]
+        rows.append((3, 1, s * side, -fwd, s * side, 0, 1, 0, 1))
+    return rows + [pad(tail[0]), pad(tail[1])]
 
 
 def send(*lines):
@@ -41,13 +68,13 @@ def send(*lines):
     time.sleep(0.12)
 
 
-def batch(trials, speed=1, start=START, timeout=60):
-    """Returns one list of per-tick dicts for each trial."""
+def batch(trials, speed=1, start=START, timeout=60, strict=False):
+    """Returns one list of per-tick dicts for each trial. strict: a trial stops as soon as the car rolls over or jumps again."""
     with open(os.path.join(LAB, "batch.txt"), "w") as f:
         for rows in trials:
             f.write("start " + " ".join(map(str, start)) + "\n")
             f.writelines(" ".join(map(str, r)) + "\n" for r in rows)
-    send(f"batch batch.txt batch.csv {speed}")
+    send(f"batch batch.txt batch.csv {speed}" + (" strict" if strict else ""))
     deadline = time.time() + timeout
     while True:
         with open(os.path.join(LAB, "status.txt")) as f:

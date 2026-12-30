@@ -5,6 +5,43 @@ All notable changes to **TitanTrainer** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.2.0] - 2026-12-30
+
+### Added
+- Lesson 7, "Titan's turn": five dashes that turn the car about 55 degrees by the last one, up to supersonic speed with no boost, on both sides. It adds a steering step in the air, and its own coaching: when the car is level enough for the sideways dash, and whether the car really turned.
+- The lessons know the keys and buttons you drive with: they are read from the game and shown next to each move, on keyboard and controller.
+- Lean gauge: the exact angle of the car, the angle it will have on landing, and the right range in green. After a miss, it says how far you were leaning.
+- New menu: lessons are grouped in packs, each with a moving picture, and "Watch Titan" has its own tab.
+- Keys page in the menu: change every key and button without leaving the plugin. Keys that also drive your car are shown in yellow there, in the menu and during the lesson, with a button that picks a free one.
+- Display page in the menu: move, resize or hide everything a lesson shows, directly on the screen with the mouse, the keyboard or the controller; change the size and place of the menu, the colours (six themes, one for colour-blind players), the opacity and the font. Each action has its own button, shown next to it: `Square` / `X` hides, `Triangle` / `Y` puts back, `L2` / `R2` (`LT` / `RT`) resize. They can be changed on the keys page.
+- Keys and buttons are drawn as they look on your keyboard, PlayStation or Xbox controller.
+- The key that opens the menu can also be used inside it, for example the right arrow: there it moves instead of closing the menu.
+- One button shows the language with its flag and opens the list. Display, keys and language each have a shortcut from anywhere in the menu: `Square`, `Triangle` and `R2` (`X`, `Y` and `RT`), or `D`, `K` and `L`; they can be changed.
+- `L1` / `R1` (`LB` / `RB`, Page Up / Page Down) switch tabs in the menu, and go to the previous or next lesson on the page of a lesson; both can be changed.
+- The menu offers every practice speed, from 0.15x in steps of 0.05.
+- `R3` / `RS` opens the menu by default, unless you already chose a button or it is taken.
+- The button that opens the menu is shown at the bottom of the screen in Free Play, and next to the controls during a lesson.
+- Titan clips have their own playback speed, changed in the menu or with the slower / faster keys while they play.
+- Air roll has its own indicator. Both ways of leaning work: an air roll left / right key, or free air roll with the stick.
+- Powerslide is now checked in every lesson. It is not required: a chain done without it still counts, but its dashes turn yellow instead of green and the result says after which dash it was missing.
+- Key conflict warnings can be turned off on the Keys page, with `L2` / `LT` or `C`. They are on by default, and the Keys page always shows what clashes.
+- After an update, a small window shows what is new, once, when you open the menu. A second tab lists ideas for later. The What's new button at the bottom of the menu, `L3` / `LS` or `N`, opens it again. The version is shown next to it.
+
+### Changed
+- After a miss or a chain with something missing, the message stays until you press a key or a button, and lists everything that went wrong at once. "After a miss", on the page of a lesson, can also show it for two seconds only, or restart at the very first mistake without any message.
+- The moving pictures of the lessons are mirrored when you choose to lean left.
+- The demo car drives on the left when you practise the other side, so it is no longer in your way.
+
+### Fixed
+- Choosing a controller button no longer slows the game down, and no longer misses a short press.
+- Pressing Options / Menu while choosing a button no longer freezes the pause menu.
+- The D-pad no longer moves the ball behind the menu or during a lesson, and the ball camera no longer changes behind the menu.
+- Sideways and diagonal dashes were refused ("Wrong way: neutral") and the stick on screen only moved up and down while powerslide was held, when powerslide and free air roll share a button. That blocked every lesson from the second one.
+- The lessons asked for a 30 degree lean, reached before releasing. The car keeps rolling after the key is released, so that was too much: the right lean is 25 to 28 degrees on landing (20 to 30 in the first lesson), which takes a very short tap.
+- The lessons said to lean with powerslide and the stick, which does nothing when powerslide and free air roll are on different buttons.
+
 ## [1.1.0] - 2026-12-30
 
 ### Added

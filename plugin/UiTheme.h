@@ -17,38 +17,64 @@ namespace Ui {
 
 constexpr ImU32 Rgba(int r, int g, int b, int a = 255) { return IM_COL32(r, g, b, a); }
 
-constexpr ImU32 kBg = Rgba(13, 17, 28, 236);
-constexpr ImU32 kSurface = Rgba(29, 36, 54);
-constexpr ImU32 kSurfaceHi = Rgba(42, 52, 77);
-constexpr ImU32 kDim = Rgba(70, 82, 114);
-constexpr ImU32 kLine = Rgba(52, 63, 92);
-constexpr ImU32 kText = Rgba(241, 245, 255);
-constexpr ImU32 kMuted = Rgba(154, 166, 194);
-constexpr ImU32 kInk = Rgba(9, 14, 24);
-constexpr ImU32 kAccent = Rgba(56, 189, 248);
-constexpr ImU32 kGo = Rgba(52, 224, 110);
-constexpr ImU32 kWait = Rgba(255, 196, 46);
-constexpr ImU32 kBad = Rgba(255, 92, 92);
+// Set by UsePalette from the player's colours, every frame.
+inline ImU32 kBg, kBgMenu, kSurface, kSurfaceHi, kDim, kLine, kMuted, kAccent, kAccentHi, kGo, kWait, kBad;
+constexpr ImU32 kText = Rgba(241, 245, 255), kInk = Rgba(9, 14, 24);
+
+inline ImU32 Rgba(Color c, float a = 1.0f) {
+    auto part = [](float v) { return static_cast<int>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f)); };
+    return Rgba(part(c.r), part(c.g), part(c.b), part(a));
+}
+
+inline void UsePalette(const Look& look) {
+    auto pick = [&](Role r) { return Readable(look.colors[static_cast<int>(r)], r); };
+    const Color back = pick(Role::Back), accent = pick(Role::Accent);
+    kBg = Rgba(back, look.opacity);
+    kBgMenu = Rgba(back, 0.98f);
+    // The greys are the background made lighter, with its tint.
+    const Hsv k = ToHsv(back);
+    auto grey = [&](float s, float v) { return Rgba(FromHsv({ k.h, std::min(1.0f, k.s * s), std::min(1.0f, v + k.v - 0.11f) })); };
+    kSurface = grey(0.864f, 0.212f);
+    kSurfaceHi = grey(0.848f, 0.302f);
+    kLine = grey(0.811f, 0.361f);
+    kDim = grey(0.720f, 0.447f);
+    kMuted = grey(0.385f, 0.761f);
+    kAccent = Rgba(accent);
+    kAccentHi = Rgba(Mix(accent, { 1, 1, 1 }, 0.3f));
+    kGo = Rgba(pick(Role::Go));
+    kWait = Rgba(pick(Role::Wait));
+    kBad = Rgba(pick(Role::Bad));
+}
 
 inline ImU32 Fade(ImU32 c, float a) {
     return (c & 0x00FFFFFFu) | (static_cast<ImU32>(((c >> 24) & 0xFF) * std::clamp(a, 0.0f, 1.0f)) << 24);
 }
 
-// Every text size used, in 1080p pixels. Each has its own font: a font drawn at another size than its own is blurry.
+// Every text size used, in 1080p pixels. Each has its own font: a font drawn at another size than its own is a bit blurry.
 constexpr float kTextSizes[] = { 12, 14, 15, 16, 17, 18, 20, 23, 28, 30, 34 };
+// The fonts the player can choose instead only have some of them: the others are drawn from the next one up.
+constexpr float kFewSizes[] = { 12, 14, 16, 20, 28, 34 };
 inline std::atomic<ImFont*> textFonts[std::size(kTextSizes)]; // filled by TitanTrainer::UseFonts
 
 // Every size is in 1080p pixels, multiplied by the screen scale.
 struct Painter {
     ImDrawList* dl;
     float s;
+    bool anySize = false; // draw with the current font, for BakkesMod's own windows
 
-    // The font of the biggest size that is not over px, and the size to draw it at.
+    // The smallest font that is big enough, and the size to draw it at.
     std::pair<ImFont*, float> fontFor(float px) const {
-        size_t i = std::size(kTextSizes) - 1;
-        while (i > 0 && kTextSizes[i] > px + 0.01f) --i;
-        if (ImFont* f = textFonts[i]) return { f, f->FontSize };
-        return { ImGui::GetFont(), px * s }; // still loading
+        const float size = px * s;
+        ImFont *best = nullptr, *biggest = nullptr;
+        if (!anySize) for (const auto& font : textFonts) {
+            ImFont* f = font;
+            if (!f || !f->IsLoaded()) continue;
+            if (!biggest || f->FontSize > biggest->FontSize) biggest = f;
+            if (f->FontSize > size - 0.6f && (!best || f->FontSize < best->FontSize)) best = f;
+        }
+        if (!best) best = biggest;
+        if (!best) return { ImGui::GetFont(), size }; // still loading
+        return { best, std::fabs(best->FontSize - size) < 0.6f ? best->FontSize : size };
     }
     ImVec2 measure(const std::string& t, float px, float wrap = 0.0f) const {
         const auto [font, size] = fontFor(px);
@@ -143,13 +169,18 @@ struct Painter {
         for (float x : { -35.0f, 25.0f }) shape({ { x, 2, 1 }, { x + 5, 2, 1 }, { x + 5, 4, 1 }, { x, 4, 1 } }, Rgba(255, 205, 205));
         shape({ { -11, 1, 2 }, { 11, 1, 2 }, { 11, 9, 2 }, { -11, 9, 2 } }, Rgba(245, 245, 255), ink, line * 0.5f);         // number plate
     }
-    // Jump: arrow leaving the ground. Lean: tilted car, always in its own colours. Dash: direction arrow.
+    // Jump: arrow leaving the ground. Steer: arrow bending to a side. Lean: tilted car, always in its own colours. Dash: direction arrow.
     void icon(ImVec2 c, float r, HudState::Icon kind, DashCoach::Dir d, ImU32 col) const {
         if (kind == HudState::Icon::Jump) {
             arrow(ImVec2(c.x, c.y - r * 0.3f), r * 0.75f, DashCoach::Dir::F, col);
             dl->AddLine(ImVec2(c.x - r, c.y + r), ImVec2(c.x + r, c.y + r), col, r * 0.28f);
         } else if (kind == HudState::Icon::Lean) {
             car(ImVec2(c.x, c.y + r * 0.05f), r * 1.28f / 44.0f, d == DashCoach::Dir::L ? -25.0f : 25.0f);
+        } else if (kind == HudState::Icon::Steer) {
+            const float k = d == DashCoach::Dir::L ? -1.0f : 1.0f, w = r * 0.28f;
+            const ImVec2 foot(c.x - k * r * 0.6f, c.y + r * 0.95f), top(c.x - k * r * 0.6f, c.y - r * 0.35f), neck(c.x + k * r * 0.3f, c.y - r * 0.35f);
+            dl->AddBezierCurve(foot, top, top, neck, col, w, 16);
+            dl->AddTriangleFilled(ImVec2(c.x + k * r, c.y - r * 0.35f), ImVec2(neck.x, neck.y - r * 0.5f), ImVec2(neck.x, neck.y + r * 0.5f), col);
         } else arrow(c, r, d, col);
     }
     void check(ImVec2 c, float r, ImU32 col) const {

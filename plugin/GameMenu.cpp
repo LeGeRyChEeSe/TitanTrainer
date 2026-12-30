@@ -38,6 +38,13 @@ bool GameMenu::AtRoot(GameWrapper& game) {
     return disabled && At<Array>(disabled).count == 0;
 }
 
+bool GameMenu::Any(GameWrapper& game) {
+    MenuStackWrapper stack = game.GetMenuStack();
+    if (stack.IsNull()) return false;
+    const std::string top = stack.GetTopMenu();
+    return !top.empty() && top != "None";
+}
+
 // A menu only listens to the local player it belongs to: it is handed to the second one, who does not exist.
 void GameMenu::Block(GameWrapper& game, bool blocked) {
     const Array movies = At<Array>(Field(game, Shell(game), "Movies"));

@@ -8,7 +8,7 @@
 
 ## On console?
 
-BakkesMod only runs on PC, so the plugin cannot be installed on console. But the dashes work on PlayStation, Xbox and Switch too, and the six lessons are also a video: in slow motion, then at real speed, with the common mistakes and what the coach says about them. [Watch it on YouTube](https://youtu.be/UM0FH0vPD54), or [on the site](https://legerycheese.github.io/TitanTrainer/#console) with a button for each lesson. The runs in the video use scripted inputs.
+BakkesMod only runs on PC, so the plugin cannot be installed on console. But the dashes work on PlayStation, Xbox and Switch too, and the first six lessons are also a video: in slow motion, then at real speed, with the common mistakes and what the coach says about them. [Watch it on YouTube](https://youtu.be/UM0FH0vPD54), or [on the site](https://legerycheese.github.io/TitanTrainer/#console) with a button for each lesson. The runs in the video use scripted inputs.
 
 Jump to a lesson: [1. The lean dash](https://youtu.be/UM0FH0vPD54?t=18) · [2. The second dash is free](https://youtu.be/UM0FH0vPD54?t=85) · [3. Side, then diagonal](https://youtu.be/UM0FH0vPD54?t=132) · [4. Keep it rocking](https://youtu.be/UM0FH0vPD54?t=181) · [5. Titan's chain: supersonic with no boost](https://youtu.be/UM0FH0vPD54?t=233) · [6. Seven dashes: never stop](https://youtu.be/UM0FH0vPD54?t=291)
 
@@ -22,13 +22,19 @@ Rule of thumb: **dash away from the wheels that touch**. After a diagonal dash, 
 
 ## Features
 
-- **6 lessons, from 1 to 7 dashes**, recorded in the real game physics and checked: the car lands upright and keeps going where it points.
-- **4 real Titan sequences** taken from replays (6 to 31 dashes), to watch at half speed.
+- **7 lessons, from 1 to 7 dashes, the last one turning like Titan**, recorded in the real game physics and checked: the car lands upright and keeps going where it points.
+- **4 real Titan sequences** taken from replays (6 to 31 dashes), to watch from 0.15x to real speed.
 - **Demo, then practice.** The demo waits at each step until you make the right move yourself. In practice you drive, guided from the jump and the lean to the last dash, while a glass copy of your car shows the same run beside you. You can drive through it.
 - **A coach that reads your car, 120 times per second:** the instruction card turns green when the dash will work, and each miss is explained (too early, too flat, too late, double jump, wrong way, weak dash, rolled over).
+- **After a miss, your choice:** restart at once, show the message for 2 seconds, or keep it until you press a key.
 - **True slow motion** down to 0.15x, which speeds up after 3 clean chains in a row and slows down after 5 misses.
+- **Your own keys on screen:** each move shows the key or button you drive with, drawn as on your keyboard, PlayStation or Xbox controller.
+- **Powerslide is checked too:** a chain done without it still counts, in yellow, and the coach says where it was missing.
+- **A menu with moving pictures** of every lesson, and a tab to watch Titan.
+- **Your own display**: move, resize or hide each element, and choose the colours, the opacity and the font.
 - **Six languages**, switched live from the menu: English, French, Spanish, German, Italian, Portuguese.
 - **Mirror mode** to learn both sides.
+- **What's new** is shown once after an update, with ideas for later.
 - **Your progress is kept:** each lesson shows the fastest speed you cleared it at, and a tick at full speed.
 
 ---
@@ -51,7 +57,7 @@ By hand: download `TitanTrainer-vX.Y.Z-windows-x64.zip` from [Releases](https://
 See [docs/INSTALL.md](docs/INSTALL.md) for full details and troubleshooting.
 
 ### 3. Play
-In the main menu, click **TITAN TRAINER** under the list, or press `L1` / `LB`: Free Play opens with the lessons. Anywhere else, press `F2` > **Plugins** > **TitanTrainer** > **Open TitanTrainer**. Then pick a lesson and click **Practice** or **Guided demo**. On the same page, you can change **every key and controller button** of the plugin, and choose the ones that open the menu directly. The tables below show the defaults.
+In the main menu, click **TITAN TRAINER** under the list, or press `L1` / `LB`: Free Play opens with the lessons. In Free Play, press `R3` / `RS`. Anywhere else, press `F2` > **Plugins** > **TitanTrainer** > **Open TitanTrainer**. Then pick a lesson and click **Practice** or **Guided demo**. The **Keys** page of the menu changes **every key and controller button** of the plugin, including the one that opens the menu; `F2` does too. The tables below show the defaults.
 
 In the menu and the lesson list:
 
@@ -60,6 +66,9 @@ In the menu and the lesson list:
 | Move | Left stick or D-pad | Arrow keys or mouse |
 | Select | Cross / A | Enter, Space or click |
 | Close | Circle / B | Escape or the cross |
+| Change tab, or previous / next lesson | L1 / R1 (LB / RB) | Page Up / Page Down |
+| Display, keys, language | Square, Triangle, R2 (X, Y, RT) | D, K, L |
+| What's new | L3 / LS | N |
 
 During a lesson:
 
@@ -70,9 +79,9 @@ During a lesson:
 | Left | Restart | Slower |
 | Right | Skip the step | Faster |
 
-If you drive with the arrow keys, give these actions other keys in `F2`. Every other button stays free for driving. In a demo, make the move shown on the yellow card to go on. In practice, hold accelerate to start.
+If you drive with the arrow keys, give these actions other keys on the **Keys** page. Every other button stays free for driving. In a demo, make the move shown on the yellow card to go on. In practice, hold accelerate to start.
 
-Console commands: `tt_start [n]`, `tt_stop`, `tt_restart`, `tt_next`, `tt_prev`, `tt_demo`, `tt_practice`, `tt_continue`, `tt_slower`, `tt_faster`, `tt_mirror`, `tt_menu`, `tt_reload`. Settings: `tt_speed`, `tt_autospeed`, `tt_ghost`, `tt_inputs`, `tt_language`, `tt_buttons`, `tt_menubutton`. Keys: `tt_key_*` (keyboard and mouse) and `tt_pad_*` (controller), with `lessons`, `switch`, `left`, `right`, `menu_up`, `menu_down`, `menu_left`, `menu_right`, `menu_select`, `menu_close` or `home`, for example `tt_key_lessons PageUp`; `none` removes the key.
+Console commands: `tt_start [n]`, `tt_stop`, `tt_restart`, `tt_next`, `tt_prev`, `tt_demo`, `tt_practice`, `tt_continue`, `tt_slower`, `tt_faster`, `tt_mirror`, `tt_menu`, `tt_reload`. Settings: `tt_speed`, `tt_replay_speed`, `tt_autospeed`, `tt_ghost`, `tt_miss`, `tt_conflicts`, `tt_inputs`, `tt_language`, `tt_buttons`, `tt_menubutton`. Display: `tt_ui_*` (`card`, `coach`, `lean`, `controls`, `keys`, `menubutton`, `hint`, `menu`: `"x y size shown"`), `tt_ui_opacity`, `tt_ui_font`, and `tt_color_*` (`accent`, `background`, `success`, `warning`, `mistake`: `"#RRGGBB"`). Keys: `tt_key_*` (keyboard and mouse) and `tt_pad_*` (controller), with `lessons`, `switch`, `left`, `right`, `menu_up`, `menu_down`, `menu_left`, `menu_right`, `menu_select`, `menu_close`, `menu_prev_tab`, `menu_next_tab`, `menu_display`, `menu_keys`, `menu_language`, `menu_news`, `menu_warnings`, `display_hide`, `display_reset`, `display_smaller`, `display_bigger` or `home`, for example `tt_key_lessons PageUp`; `none` removes the key.
 
 ---
 
@@ -135,7 +144,7 @@ TitanTrainer/
 │   ├── DRILL_FORMAT.md           # Drill JSON schema reference
 │   ├── INSTALL.md                # Epic & Steam install / update guide
 │   └── index.html                # Presentation page (GitHub Pages)
-├── drills/                       # Lessons (01-06) and Titan sequences (titan_*), built into the DLL
+├── drills/                       # Lessons (01-07) and Titan sequences (titan_*), built into the DLL
 ├── plugin/                       # C++ BakkesMod plugin (TitanTrainer.dll)
 ├── replays/                      # Local .replay workspace (gitignored)
 ├── scripts/                      # Build, install, package, update, fetch scripts

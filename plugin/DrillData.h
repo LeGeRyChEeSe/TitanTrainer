@@ -22,7 +22,7 @@ struct DrillStep {
     float time = 0.0f;
     std::string label;
     std::string hint;
-    std::string action; // "jump", "lean", "dash", "info"
+    std::string action; // "jump", "lean", "steer", "dash", "info"
     std::string dir;    // dash direction code: F, FL, FR, L, R, B, BL, BR
 };
 
@@ -45,9 +45,13 @@ struct Drill {
     std::string name;
     std::string kind;        // "lesson" (recorded in game, playable) or "titan" (replay clip)
     std::string summary;
+    std::string pack;        // group in the menu: "titan_dash" for lessons and "titan_replays" for clips when missing
+    int preview = 0;         // moving picture of a built-in one (Preview.h)
     std::string sourceReplay;
     float duration = 0.0f;
     float goalSpeed = 0.0f;
+    float leanMin = 25.0f, leanMax = 28.0f; // roll at the first landing that lets the chain go on, degrees
+    float turn = 0.0f;       // turning lesson: degrees the nose must turn to clear it (0: none asked)
     bool mirrored = false;
     std::vector<DrillStep> steps;
     std::vector<DrillFrame> frames;
@@ -264,6 +268,10 @@ inline bool LoadDrill(const std::string& content, Drill& out, std::string& error
     if (const auto* v = root.find("summary")) d.summary = v->asString();
     if (const auto* v = root.find("source_replay")) d.sourceReplay = v->asString();
     if (const auto* v = root.find("goal_speed")) d.goalSpeed = v->asFloat();
+    if (const auto* v = root.find("lean"); v && v->arr.size() == 2) { d.leanMin = v->arr[0].asFloat(); d.leanMax = v->arr[1].asFloat(); }
+    if (const auto* v = root.find("pack")) d.pack = v->asString();
+    if (d.pack.empty()) d.pack = d.isLesson() ? "titan_dash" : "titan_replays";
+    if (const auto* v = root.find("turn")) d.turn = v->asFloat();
 
     if (const auto* steps = root.find("steps")) {
         for (const auto& s : steps->arr) {

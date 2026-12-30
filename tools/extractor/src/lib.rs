@@ -60,16 +60,34 @@ pub fn player_names(replay: &Replay) -> BTreeSet<String> {
     out
 }
 
+/// One network frame of a whole match: every named car, and the ball when it has a state.
+pub struct MatchFrame {
+    pub time: f32,
+    pub delta: f32,
+    pub cars: Vec<(String, Car)>,
+    pub ball: Option<RigidBody>,
+    pub ball_fresh: bool,
+}
+
 pub fn read_player(replay: &Replay, player: &str) -> Vec<Frame> {
     let who = player.to_lowercase();
+    read_match(replay).into_iter().filter_map(|f| {
+        let ball = f.ball.map_or([0.0; 3], |b| [b.location.x, b.location.y, b.location.z]);
+        let car = f.cars.into_iter().find(|(n, _)| n.to_lowercase().contains(&who))?.1;
+        Some(Frame { time: f.time, delta: f.delta, car, ball })
+    }).collect()
+}
+
+pub fn read_match(replay: &Replay) -> Vec<MatchFrame> {
     let mut kind: HashMap<ActorId, &str> = HashMap::new();
     let mut names: HashMap<ActorId, String> = HashMap::new();
     let mut cars: HashMap<ActorId, Car> = HashMap::new();
     let mut owner: HashMap<ActorId, ActorId> = HashMap::new();
-    let mut ball = [0f32; 3];
+    let mut ball: Option<RigidBody> = None;
     let mut out = Vec::new();
     let Some(net) = &replay.network_frames else { return out };
     for f in &net.frames {
+        let mut ball_fresh = false;
         for c in cars.values_mut() {
             c.fresh = false;
         }
@@ -94,7 +112,7 @@ pub fn read_player(replay: &Replay, player: &str) -> Vec<Frame> {
             match &u.attribute {
                 Attribute::String(s) if at.ends_with(":PlayerName") => { names.insert(u.actor_id, s.clone()); }
                 Attribute::ActiveActor(x) if at.ends_with(":Vehicle") => { owner.insert(u.actor_id, x.actor); }
-                Attribute::RigidBody(rb) if k.contains("Ball") => ball = [rb.location.x, rb.location.y, rb.location.z],
+                Attribute::RigidBody(rb) if k.contains("Ball") => { ball = Some(*rb); ball_fresh = true; }
                 _ => {}
             }
             if let Some(c) = cars.get_mut(&u.actor_id) {
@@ -124,13 +142,9 @@ pub fn read_player(replay: &Replay, player: &str) -> Vec<Frame> {
                 }
             }
         }
-        for c in cars.values() {
-            let named = c.pri.and_then(|p| names.get(&p)).is_some_and(|n| n.to_lowercase().contains(&who));
-            if named && c.rb.is_some() {
-                out.push(Frame { time: f.time, delta: f.delta, car: c.clone(), ball });
-                break;
-            }
-        }
+        let named = cars.values().filter(|c| c.rb.is_some())
+            .filter_map(|c| Some((names.get(&c.pri?)?.clone(), c.clone()))).collect();
+        out.push(MatchFrame { time: f.time, delta: f.delta, cars: named, ball, ball_fresh });
     }
     out
 }

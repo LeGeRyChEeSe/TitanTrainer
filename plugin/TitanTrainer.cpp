@@ -1,6 +1,9 @@
 #include <windows.h>
 
 #include "TitanTrainer.h"
+#include "Preview.h"
+#include "bakkesmod/wrappers/GameObject/CameraSettingsActorWrapper.h"
+#include "Reflect.h"
 #include "GameMenu.h"
 #include "GhostLook.h"
 #include "UiTheme.h"
@@ -66,6 +69,12 @@ void TitanTrainer::onLoad() {
     gameWrapper->HookEventWithCaller<ActorWrapper>("Function TAGame.GameViewportClient_TA.HandleKeyPress",
         [this](ActorWrapper, void* params, std::string) { if (params) OnKey(params); });
 
+    // The game moves the ball with the D-pad in Free Play, the same buttons as our menu. The command it is about to run
+    // is a text: emptied, it does nothing.
+    gameWrapper->HookEventWithCaller<ActorWrapper>("Function TAGame.PlayerController_TA.FreeplayCommand", [this](ActorWrapper, void* params, std::string) {
+        if (params && (UiOpen() || running_) && inFreeplay_) Reflect::Poke<int>(reinterpret_cast<uintptr_t>(params) + offsetof(Reflect::Array, count), 0);
+    });
+
     gameWrapper->HookEvent("Function TAGame.GameEvent_Soccar_TA.Destroyed", [this](std::string) {
         if (running_) Stop("Left Free Play.");
     });
@@ -79,6 +88,7 @@ void TitanTrainer::onUnload() {
     if (gameMenuBlocked_) GameMenu::Block(*gameWrapper, false);
     if (CarWrapper car = FindCar(photoCar_); !car.IsNull()) car.SetHidden2(0);
     CarPhoto::Shutdown();
+    Preview::Shutdown();
 }
 
 void TitanTrainer::RegisterCommands() {
@@ -87,15 +97,21 @@ void TitanTrainer::RegisterCommands() {
         c.addOnValueChanged([apply](std::string, CVarWrapper v) { apply(v); });
         apply(c);
     };
+    cvar("tt_replay_speed", "0.5", "Playback speed of the Titan clips", kMinSpeed, 1.0f, [this](CVarWrapper v) { replaySpeed_ = std::clamp(v.getFloatValue(), kMinSpeed, 1.0f); });
     cvar("tt_speed", "0.35", "Practice game speed", kMinSpeed, 1.0f, [this](CVarWrapper v) {
         practiceSpeed_ = std::clamp(v.getFloatValue(), kMinSpeed, 1.0f);
         if (running_ && (phase_ == Phase::Attempt || phase_ == Phase::Ready)) SetGameSpeed(practiceSpeed_);
     });
     cvar("tt_autospeed", "1", "Adapt practice speed to your results", 0, 1, [this](CVarWrapper v) { autoSpeed_ = v.getBoolValue(); });
     cvar("tt_ghost", "1", "Show the ghost car", 0, 1, [this](CVarWrapper v) { showGhost_ = v.getBoolValue(); });
+    cvar("tt_miss", "2", "After a miss: 0 restart at once, 1 show the message for 2 seconds, 2 until a key is pressed", 0, 2, [this](CVarWrapper v) { miss_ = static_cast<Miss>(std::clamp(v.getIntValue(), 0, 2)); });
     cvar("tt_inputs", "1", "Show the stick and buttons panel", 0, 1, [this](CVarWrapper v) { showInputs_ = v.getBoolValue(); });
 
+    cvar("tt_conflicts", "1", "Warn when a key of the plugin also does something in the game", 0, 1, [this](CVarWrapper v) { conflictsShown_ = v.getBoolValue(); });
     cvar("tt_menubutton", "1", "Show the TitanTrainer button in the main menu", 0, 1, [this](CVarWrapper v) { homeWanted_ = v.getBoolValue(); });
+
+    cvarManager->registerCvar("tt_news_seen", "", "The last version whose news were shown", false);
+    cvarManager->registerCvar("tt_shortcut_given", "0", "The default button of the menu has been set", false, true, 0, true, 1);
 
     auto buttons = cvarManager->registerCvar("tt_buttons", "auto", "Controller buttons shown: auto, playstation, xbox");
     auto setButtons = [this](CVarWrapper v) {
@@ -105,6 +121,8 @@ void TitanTrainer::RegisterCommands() {
     };
     buttons.addOnValueChanged([setButtons](std::string, CVarWrapper v) { setButtons(v); });
     setButtons(buttons);
+
+    RegisterLook();
 
     auto lang = cvarManager->registerCvar("tt_language", "auto", "Interface language: auto, en, fr, es, de, it, pt");
     lang.addOnValueChanged([this](std::string, CVarWrapper v) { SetLanguage(v.getStringValue()); });
@@ -125,10 +143,13 @@ void TitanTrainer::RegisterCommands() {
     cmd("tt_demo", "Watch the demo of the current lesson", [this](std::vector<std::string>) { if (running_) StartDemo(); });
     cmd("tt_practice", "Practice the current lesson", [this](std::vector<std::string>) { if (running_) StartPractice(); });
     cmd("tt_continue", "Continue the paused demo", [this](std::vector<std::string>) { DemoContinue(); });
-    cmd("tt_slower", "Practice speed -0.10x", [this](std::vector<std::string>) { ChangeSpeed(-0.10f); });
-    cmd("tt_faster", "Practice speed +0.10x", [this](std::vector<std::string>) { ChangeSpeed(0.10f); });
+    cmd("tt_slower", "Practice or playback speed -0.10x", [this](std::vector<std::string>) { ChangeSpeed(-0.10f); });
+    cmd("tt_faster", "Practice or playback speed +0.10x", [this](std::vector<std::string>) { ChangeSpeed(0.10f); });
     cmd("tt_mirror", "Switch between leaning right and left", [this](std::vector<std::string>) { ToggleMirror(); });
     cmd("tt_menu", "Open or close the TitanTrainer window", [this](std::vector<std::string>) {
+        std::string key;
+        { std::lock_guard<std::mutex> lock(uiMutex_); key = bindPad_; }
+        if (UiOpen() && usingPad_ && (UsedInMenu(key, true) || Now() - menuOpenedAt_ < 0.05)) return; // the same button moves around in the menu
         ToggleMenu();
     });
     cmd("tt_reload", "Reload lesson files", [this](std::vector<std::string>) {
@@ -142,12 +163,75 @@ void TitanTrainer::RegisterCommands() {
 // this, the settings would go back to the defaults, and the next save would make that permanent.
 void TitanTrainer::RestoreSettings() {
     std::ifstream in(gameWrapper->GetBakkesModPath() / "cfg" / "config.cfg");
+    bool known = false; // has already had the plugin
     for (std::string line; std::getline(in, line);) { // tt_name "value" //description
         if (line.rfind("tt_", 0) != 0) continue;
+        known = true;
         const size_t space = line.find(' '), open = line.find('"'), close = open == std::string::npos ? open : line.find('"', open + 1);
         if (close == std::string::npos || space > open) continue;
         if (CVarWrapper c = cvarManager->getCvar(line.substr(0, space)); !c.IsNull()) c.setValue(line.substr(open + 1, close - open - 1));
     }
+    CVarWrapper seen = cvarManager->getCvar("tt_news_seen");
+    if (known) newsUnseen_ = seen.getStringValue() != TITAN_TRAINER_NEWS;
+    else seen.setValue(TITAN_TRAINER_NEWS); // nothing is new to a new player
+}
+
+// How the plugin looks (Look.h). The display page changes look_ itself, then saves it here with SaveLook.
+void TitanTrainer::RegisterLook() {
+    auto text = [this](const std::string& name, const std::string& def, const char* desc, auto apply) {
+        auto c = cvarManager->registerCvar(name, def, desc);
+        auto read = [this, apply](CVarWrapper v) {
+            if (savingLook_) return;
+            const std::string t = v.getStringValue();
+            std::lock_guard<std::mutex> lock(uiMutex_);
+            apply(t);
+        };
+        c.addOnValueChanged([read](std::string, CVarWrapper v) { read(v); });
+        read(c);
+    };
+    const Ui::Look usual;
+    for (int i = 0; i < Ui::kElements; ++i)
+        text(std::string("tt_ui_") + Ui::kElementIds[i], Ui::ToText(usual.spots[i]), "Place on the screen: x y size shown",
+             [this, i](const std::string& t) { look_.spots[i] = Ui::ReadSpot(t, i == static_cast<int>(Ui::Element::Menu)); });
+    for (int i = 0; i < Ui::kRoles; ++i)
+        text(std::string("tt_color_") + Ui::kRoleIds[i], Ui::ToText(usual.colors[i]), "Colour: #RRGGBB",
+             [this, i, def = usual.colors[i]](const std::string& t) { look_.colors[i] = Ui::ReadColor(t, def); });
+    text("tt_ui_opacity", "0.92", "Opacity of the panels on the screen, 0.2 to 1",
+         [this](const std::string& t) { look_.opacity = std::clamp(static_cast<float>(std::atof(t.c_str())), 0.2f, 1.0f); });
+
+    auto font = cvarManager->registerCvar("tt_ui_font", Ui::kFonts[0].name, "Font: Roboto, Ubuntu, Segoe UI, Bahnschrift, Trebuchet, Verdana, Comic Sans, Consolas");
+    auto setFont = [this](CVarWrapper v) {
+        const std::string name = v.getStringValue();
+        bool ask;
+        {
+            std::lock_guard<std::mutex> lock(uiMutex_);
+            look_.font = 0;
+            for (int i = 0; i < static_cast<int>(std::size(Ui::kFonts)); ++i) if (_stricmp(name.c_str(), Ui::kFonts[i].name) == 0) look_.font = i;
+            ask = !fontNames_.empty(); // else onLoad does it, once the settings are read
+        }
+        if (ask) RequestFonts();
+    };
+    font.addOnValueChanged([setFont](std::string, CVarWrapper v) { setFont(v); });
+    setFont(font);
+}
+
+// Render thread.
+void TitanTrainer::SaveLook(Actions& todo) {
+    lookChanged_ = false;
+    lookSavedAt_ = Now();
+    todo.push_back([this, l = look_] {
+        auto set = [this](const std::string& name, const std::string& v) {
+            if (CVarWrapper c = cvarManager->getCvar(name); !c.IsNull() && c.getStringValue() != v) c.setValue(v);
+        };
+        savingLook_ = true; // look_ may already be newer
+        for (int i = 0; i < Ui::kElements; ++i) set(std::string("tt_ui_") + Ui::kElementIds[i], Ui::ToText(l.spots[i]));
+        for (int i = 0; i < Ui::kRoles; ++i) set(std::string("tt_color_") + Ui::kRoleIds[i], Ui::ToText(l.colors[i]));
+        char opacity[16];
+        std::snprintf(opacity, sizeof(opacity), "%.2f", l.opacity);
+        set("tt_ui_opacity", opacity);
+        savingLook_ = false;
+        set("tt_ui_font", Ui::kFonts[l.font].name);
+    });
 }
 
 void TitanTrainer::SetLanguage(const std::string& code) {
@@ -175,7 +259,7 @@ void TitanTrainer::LoadDrills() {
         const std::string text(static_cast<const char*>(LockResource(LoadResource(self, res))), SizeofResource(self, res));
         Drill d;
         std::string err;
-        if (TitanTrainerData::LoadDrill(text, d, err)) loaded.push_back(std::move(d));
+        if (TitanTrainerData::LoadDrill(text, d, err)) { d.preview = id + 100; loaded.push_back(std::move(d)); }
         else ++bad;
     }
     // ...then any others found in the data folder.
@@ -231,34 +315,57 @@ float TitanTrainer::BestSpeed(const std::string& id) const {
 void TitanTrainer::ToggleMenu() {
     TakeNav(); // forget anything pressed before
     menuKeyArmed_ = false;
-    listOpen_ = false;
+    listOpen_ = langOpen_ = false;
     menuVisible_ = !menuVisible_;
-    if (menuVisible_) menuSelected_ = selected_;
+    menuOpenedAt_ = Now();
+    if (menuVisible_) { menuSelected_ = selected_; RefreshGameKeys(); }
 }
 
 void TitanTrainer::SyncWindow() {
-    const bool wanted = running_ || menuVisible_ || home_;
+    const bool wanted = running_ || menuVisible_ || home_ || inFreeplay_;
     if (wanted == windowOpen_ || NowSec() < nextToggle_) return;
     nextToggle_ = NowSec() + 0.3;
     toggleExpected_ = true;
     cvarManager->executeCommand("togglemenu " + GetMenuName(), false);
 }
 
-// Asked for once: BakkesMod queues a font again each time it is asked for while still loading, and enough of
+// Each is asked for once: BakkesMod queues a font again each time it is asked for while still loading, and enough of
 // them crash the game's rendering.
 void TitanTrainer::RequestFonts() {
+    std::lock_guard<std::mutex> lock(uiMutex_);
     const float scale = std::clamp(gameWrapper->GetScreenSize().Y / 1080.0f, 0.7f, 2.2f);
-    GuiManagerWrapper gui = gameWrapper->GetGUIManager();
-    std::set<std::string> asked; // on a small screen two sizes can round to the same font
-    for (float px : Ui::kTextSizes) {
-        const int size = static_cast<int>(std::lround(px * scale));
-        fontNames_.push_back("TitanTrainer" + std::to_string(size));
-        if (asked.insert(fontNames_.back()).second) gui.LoadFont(fontNames_.back(), "Roboto-Medium.ttf", size);
+    int chosen = look_.font;
+    std::string file = Ui::kFonts[chosen].file;
+    if (Ui::kFonts[chosen].windows) { // BakkesMod only reads its own folder
+        wchar_t windows[MAX_PATH] = {};
+        GetWindowsDirectoryW(windows, MAX_PATH);
+        const fs::path ours = gameWrapper->GetDataFolder() / "fonts" / "TitanTrainer";
+        std::error_code ec;
+        fs::create_directories(ours, ec);
+        if (!fs::exists(ours / file, ec)) fs::copy_file(fs::path(windows) / "Fonts" / file, ours / file, ec);
+        if (fs::exists(ours / file, ec)) file = "TitanTrainer/" + file;
+        else {
+            cvarManager->log("TitanTrainer: " + std::string(Ui::kFonts[chosen].name) + " is not installed on this PC");
+            chosen = 0;
+            file = Ui::kFonts[0].file;
+        }
     }
+    GuiManagerWrapper gui = gameWrapper->GetGUIManager();
+    fontNames_.clear();
+    auto ask = [&](float px) { // on a small screen two sizes can round to the same font
+        const int size = static_cast<int>(std::lround(px * scale));
+        const std::string name = "TitanTrainer" + (chosen ? "_" + std::to_string(chosen) + "_" : std::string()) + std::to_string(size);
+        fontNames_.push_back(name);
+        if (fontsAsked_.insert(name).second) gui.LoadFont(name, file, size);
+    };
+    if (chosen) for (float px : Ui::kFewSizes) ask(px);
+    else for (float px : Ui::kTextSizes) ask(px);
+    fontsReady_ = false;
 }
 
 // Render thread. The fonts are used only once all of them are there: each one that arrives rebuilds the others.
 void TitanTrainer::UseFonts() {
+    std::lock_guard<std::mutex> lock(uiMutex_);
     if (fontsReady_ || fontNames_.empty()) return;
     GuiManagerWrapper gui = gameWrapper->GetGUIManager();
     std::vector<ImFont*> fonts;
@@ -267,6 +374,7 @@ void TitanTrainer::UseFonts() {
         if (!f || !f->IsLoaded()) return;
         fonts.push_back(f);
     }
+    fonts.resize(std::size(Ui::textFonts), nullptr);
     for (size_t i = 0; i < fonts.size(); ++i) Ui::textFonts[i] = fonts[i];
     fontsReady_ = true;
 }
@@ -285,6 +393,7 @@ void TitanTrainer::Start(int index) {
     selected_ = std::clamp(index, 0, static_cast<int>(library_.size()) - 1);
     mirrored_ = TitanTrainerData::MirrorDrill(library_[selected_]);
     running_ = true;
+    RefreshGameKeys();
     listOpen_ = false;
     attempts_ = streak_ = failStreak_ = bestChain_ = 0;
     SetProgress("");
@@ -330,12 +439,15 @@ void TitanTrainer::SetProgress(const std::string& text) {
 
 void TitanTrainer::StartDemo() {
     phase_ = Phase::Demo;
+    demoDone_ = false;
     demoTime_ = 0.0f;
     demoNextStep_ = demoShownStep_ = 0;
     demoPaused_ = false;
     blockJumpUntilRelease_ = true;
     coach_.reset({});
     demoError_.clear();
+    demoSlideMissed_.clear();
+    demoSlideHeld_ = demoSlideSpan_ = 0;
     // The world keeps its real speed: slowing it down would leave only 18 physics ticks per second to
     // move the car and read the player's buttons. The demo itself is played back slowly.
     SetGameSpeed(1.0f);
@@ -347,7 +459,7 @@ void TitanTrainer::StartPractice() {
     throttleHeld_ = 0.0f;
     std::vector<DashCoach::Dir> plan;
     for (const auto* d : Current().dashes()) plan.push_back(DashCoach::DirFromCode(d->dir));
-    coach_.reset(std::move(plan));
+    coach_.reset(std::move(plan), Current().turn);
     SetGameSpeed(practiceSpeed_);
 }
 
@@ -361,13 +473,21 @@ void TitanTrainer::SelectRelative(int delta) {
     if (n) Start(((selected_ + delta) % n + n) % n);
 }
 
+void TitanTrainer::WaitForKey() {
+    waitKey_ = true;
+    keyPressed_ = false;
+    waitKeySince_ = NowSec();
+}
+
 void TitanTrainer::DemoContinue() {
+    if (demoDone_) { StartPractice(); return; }
     if (running_ && phase_ == Phase::Demo) { demoPaused_ = false; demoError_.clear(); }
 }
 
 void TitanTrainer::ChangeSpeed(float delta) {
-    const float v = std::clamp(std::round((practiceSpeed_ + delta) * 20.0f) / 20.0f, kMinSpeed, 1.0f);
-    cvarManager->getCvar("tt_speed").setValue(v);
+    const bool clip = running_ && !Current().isLesson();
+    const float v = std::clamp(std::round(((clip ? replaySpeed_ : practiceSpeed_) + delta) * 20.0f) / 20.0f, kMinSpeed, 1.0f);
+    cvarManager->getCvar(clip ? "tt_replay_speed" : "tt_speed").setValue(v);
 }
 
 void TitanTrainer::ToggleMirror() {
@@ -380,7 +500,16 @@ void TitanTrainer::ToggleMirror() {
 // ---------------------------------------------------------------------------
 
 void TitanTrainer::OnFrame() {
-    inFreeplay_ = gameWrapper->IsInFreeplay();
+    const bool wasInFreeplay = inFreeplay_.exchange(gameWrapper->IsInFreeplay());
+    if (inFreeplay_ && !wasInFreeplay) { // BakkesMod may read its key file after loading the plugins
+        CVarWrapper given = cvarManager->getCvar("tt_shortcut_given");
+        if (given.getBoolValue()) RefreshBinds();
+        else { // only once: a player who removes it does not want it back
+            given.setValue(1);
+            DefaultShortcut();
+            cvarManager->executeCommand("writeconfig", false);
+        }
+    }
     if (running_ && !inFreeplay_) Stop("Left Free Play.");
     if (!inFreeplay_) { photoBody_ = -1; photoTries_ = 0; }
     if (!inFreeplay_) heldBall_.set = heldCar_.set = false;
@@ -393,11 +522,14 @@ void TitanTrainer::OnFrame() {
     LimitFrameRate();
     const double now = NowSec();
     lastFrame_ = now;
-    if (gameWrapper->IsPaused()) return;
+    const bool paused = gameWrapper->IsPaused();
+    if (wasPaused_ && !paused && running_) RefreshGameKeys();
+    wasPaused_ = paused;
+    if (paused) return;
 
     PollButtons();
     if (!running_) return;
-    if (phase_ == Phase::Result && now >= resultUntil_ && !UiOpen()) StartPractice();
+    if (!UiOpen() && (Waiting() ? keyPressed_ || (miss_ != Miss::Key && now - waitKeySince_ >= 2.0) : phase_ == Phase::Result && now >= resultUntil_)) StartPractice();
     ManageGhost();
 }
 
@@ -406,34 +538,60 @@ void TitanTrainer::TryDemoAction(const ControllerInput& in, bool jumpEdge) {
     const auto& d = Current();
     if (!demoPaused_ || UiOpen() || !d.isLesson()) return;
     const auto& step = d.steps[demoShownStep_];
-    auto wrong = [this](std::string text) { demoError_ = std::move(text); demoErrorUntil_ = NowSec() + 2.5; };
+    auto wrong = [this](std::string text) { demoError_ = std::move(text); }; // until the next press
 
     if (step.action == "lean") {
         const float want = d.mirrored ? -1.0f : 1.0f;
-        const float side = std::fabs(in.Roll) > 0.3f ? in.Roll : in.Handbrake ? (std::fabs(in.DodgeStrafe) > 0.3f ? in.DodgeStrafe : in.Steer) : 0.0f;
-        if (side * want > 0.4f) DemoContinue();
-        else if (side * want < -0.4f) wrong(Lang::Tr(Lang::Str::DemoWrongLean, Lang::DirText(want > 0 ? DashCoach::Dir::R : DashCoach::Dir::L)));
+        // The game itself says whether the car would roll: powerslide only does when it shares its key with free air roll.
+        const auto side = want > 0 ? DashCoach::Dir::R : DashCoach::Dir::L;
+        if (in.Roll * want > 0.4f) DemoContinue();
+        else if (in.Handbrake && std::fabs(in.Steer) > 0.4f && std::fabs(in.Roll) < 0.1f) wrong(Lang::Tr(Lang::Str::DemoLeanSlide, LeanKeys(side)));
+        else if (in.Roll * want < -0.4f) wrong(Lang::Tr(Lang::Str::DemoWrongLean, Lang::DirText(side)));
+    } else if (step.action == "steer") {
+        const float want = step.dir == "L" ? -1.0f : 1.0f;
+        if (!in.Handbrake && in.Steer * want > 0.4f) DemoContinue();
+        else if (!in.Handbrake && in.Steer * want < -0.4f) wrong(Lang::Tr(Lang::Str::DemoWrongSteer, Lang::DirText(DashCoach::DirFromCode(step.dir))));
     } else if (jumpEdge) {
-        const auto want = DashCoach::DirFromCode(step.dir), got = DashCoach::DirMeant(in.DodgeForward, in.DodgeStrafe, want);
-        if (step.action != "dash" || got == want) DemoContinue();
+        const auto want = DashCoach::DirFromCode(step.dir), got = DashCoach::DirMeant(in.DodgeForward, StickSide(in), want);
+        if (step.action != "dash" || got == want) {
+            if (demoShownStep_ > 0) JudgeDemoSlide(demoShownStep_ - 1, in.Handbrake != 0);
+            demoSlideHeld_ = demoSlideSpan_ = 0;
+            DemoContinue();
+        }
         else wrong(Lang::Tr(Lang::Str::DemoWrongDir, Lang::DirText(want), Lang::DirText(got)));
     }
+}
+
+// The powerslide asked for after a dash of the demo: not holding it does not stop the lesson, but it shows.
+void TitanTrainer::JudgeDemoSlide(int step, bool atPress) {
+    const auto& d = Current();
+    if (d.steps[step].action != "dash" || std::find(demoSlideMissed_.begin(), demoSlideMissed_.end(), step) != demoSlideMissed_.end()) return;
+    std::vector<DashCoach::Dir> plan;
+    size_t at = 0;
+    for (int i = 0; i < static_cast<int>(d.steps.size()); ++i) {
+        if (i == step) at = plan.size();
+        if (d.steps[i].action == "dash") plan.push_back(DashCoach::DirFromCode(d.steps[i].dir));
+    }
+    DashCoach::Coach turn;
+    turn.reset(plan, d.turn);
+    if (demoSlideSpan_ > 0 && DashCoach::AsksSlide(plan, at, turn.turnSide()) && !DashCoach::SlideHeld(atPress, demoSlideHeld_, demoSlideSpan_)) demoSlideMissed_.push_back(step);
 }
 
 // Presses noted by OnKey (Input.cpp).
 void TitanTrainer::PollButtons() {
     bool hit[4];
     for (int i = 0; i < 4; ++i) { hit[i] = lessonHit_[i] && !UiOpen(); lessonHit_[i] = false; }
+    const bool guided = phase_ == Phase::Demo && Current().isLesson(); // clips only play: they have the speed controls
     if (hit[0]) { TakeNav(); menuKeyArmed_ = false; listCursor_ = selected_; listOpen_ = true; }
     else if (hit[1]) { phase_ == Phase::Demo ? StartPractice() : StartDemo(); }
-    else if (hit[2]) { phase_ == Phase::Demo ? StartDemo() : ChangeSpeed(-0.10f); }
-    else if (hit[3]) { phase_ == Phase::Demo ? DemoContinue() : ChangeSpeed(0.10f); }
+    else if (hit[2]) { guided ? StartDemo() : ChangeSpeed(-0.10f); }
+    else if (hit[3]) { guided ? DemoContinue() : ChangeSpeed(0.10f); }
 }
 
 void TitanTrainer::AdvanceDemo(float dt) {
     const auto& d = Current();
-    if (!demoPaused_ && !UiOpen()) {
-        // Titan clips are watched at half speed without pauses; lessons are slowed around the dashes.
+    if (!demoPaused_ && !demoDone_ && !UiOpen()) {
+        // Titan clips play without pauses, at the speed the player chose; lessons are slowed around the dashes.
         demoTime_ += dt * DemoRate();
         if (demoNextStep_ < static_cast<int>(d.steps.size()) && demoTime_ >= d.steps[demoNextStep_].time) {
             demoShownStep_ = demoNextStep_++;
@@ -443,6 +601,12 @@ void TitanTrainer::AdvanceDemo(float dt) {
             }
         }
         if (demoTime_ >= d.duration) {
+            if (d.isLesson() && !demoSlideMissed_.empty()) {
+                demoTime_ = d.duration;
+                demoDone_ = true;
+                WaitForKey();
+                return;
+            }
             if (d.isLesson()) { StartPractice(); return; }
             demoTime_ = 0.0f;
             demoNextStep_ = demoShownStep_ = 0;
@@ -473,18 +637,25 @@ void TitanTrainer::OnVehicleInput(CarWrapper car, ControllerInput& input) {
     CarWrapper mine = gameWrapper->GetLocalCar();
     if (mine.IsNull() || mine.memory_address != car.memory_address) return; // the demo car has inputs too
     if (UiOpen()) {
-        ReadStick(input.DodgeStrafe, input.DodgeForward);
+        ReadStick(StickSide(input), input.DodgeForward);
         input = ControllerInput{};
         holdButtons_ = true;
         holdThrottle_ = false; // only for a trigger that closes the menu: the others may already be driving again
-        for (Action a : { Action::Accept, Action::Back }) holdThrottle_ |= KeyOf(a, true).find("Trigger") != std::string::npos;
-        // BakkesMod shortcuts on the D-pad ("ballontop", "rebound_shoot"...) and the reset button cannot be blocked,
+        for (Action a : { Action::Accept, Action::Back, Action::PrevTab, Action::NextTab }) holdThrottle_ |= KeyOf(a, true).find("Trigger") != std::string::npos;
+        // BakkesMod shortcuts ("ballontop", "rebound_shoot"...) and the reset button cannot be blocked,
         // so the ball and the car are held in place instead. During a lesson the car is already placed by the lesson.
         if (ServerWrapper game = gameWrapper->GetCurrentGameState(); !game.IsNull()) Hold(heldBall_, ActorWrapper(game.GetBall().memory_address));
+        // Nor can the ball camera button, which is also one of ours.
+        if (PriWrapper pri = car.GetPRI(); !pri.IsNull())
+            if (CameraSettingsActorWrapper cam = pri.GetPersistentCamera(); cam) {
+                const int now = cam.GetUsingSecondaryCamera() ? 1 : 0;
+                if (heldBallCam_ < 0) heldBallCam_ = now;
+                else if (now != heldBallCam_) cam.SetUsingSecondaryCamera(heldBallCam_ == 1);
+            }
         if (running_) heldCar_.set = false;
         else Hold(heldCar_, ActorWrapper(car.memory_address));
     } else {
-        stickNav_ = -1;
+        stickNav_ = heldBallCam_ = -1;
         stickArmed_ = false;
         if (heldBall_.set) if (ServerWrapper game = gameWrapper->GetCurrentGameState(); !game.IsNull()) Release(heldBall_, ActorWrapper(game.GetBall().memory_address));
         if (running_) heldCar_.set = false; // a lesson just started
@@ -506,9 +677,15 @@ void TitanTrainer::OnPhysicsTick(CarWrapper car, ControllerInput& input) {
     live_ = input;
     const Rotator rot = car.GetRotation();
     livePitch_ = rot.Pitch * kRotToDeg;
-    liveRoll_ = rot.Roll * kRotToDeg;
+    const float roll = rot.Roll * kRotToDeg, rollRate = std::remainder(roll - liveRoll_, 360.0f) / DashCoach::kTickSec;
+    liveRoll_ = roll;
     liveContacts_ = car.GetNumWheelContacts();
     const Vector vel = car.GetVelocity();
+    // Once the key is released the car keeps rolling, slower and slower, until it lands: about 20 degrees more after a short tap.
+    // Measured in game: the rate drops by a factor e every 1/5.2 s. Gravity is 650, the first wheel touches at a height of about 26.
+    const float fall = (vel.Z + std::sqrt(std::max(0.0f, vel.Z * vel.Z + 1300.0f * (car.GetLocation().Z - 26.0f)))) / 650.0f;
+    landingRoll_ = liveContacts_ > 0 ? liveRoll_ : liveRoll_ + rollRate / 5.2f * (1.0f - std::exp(-5.2f * std::max(0.0f, fall)));
+    if (std::fabs(input.Roll) > 0.3f) leanDirect_ = std::fabs(input.Steer) < 0.3f;
     liveSpeed_ = std::hypot(vel.X, vel.Y);
     ParkBall();
 
@@ -525,9 +702,18 @@ void TitanTrainer::OnPhysicsTick(CarWrapper car, ControllerInput& input) {
     if (phase_ == Phase::Demo) {
         if (blockJumpUntilRelease_) blockJumpUntilRelease_ = input.Jump;
         else TryDemoAction(input, jumpEdge);
+        if (!demoPaused_ && !UiOpen() && d.isLesson()) {
+            ++demoSlideSpan_;
+            demoSlideHeld_ += input.Handbrake != 0;
+            const int last = static_cast<int>(d.steps.size()) - 1;
+            if (demoShownStep_ == last && demoTime_ - d.steps[last].time > DashCoach::kLastSlideTicks * DashCoach::kTickSec && demoSlideSpan_ > 0) {
+                JudgeDemoSlide(last, false);
+                demoSlideSpan_ = -1000000; // once
+            }
+        }
         input = ControllerInput{};
         AdvanceDemo(DashCoach::kTickSec);
-        if (phase_ == Phase::Demo) PosePlayback(car, demoTime_, demoPaused_ || UiOpen() ? 0.0f : DemoRate(), 0.0f, 0.0f);
+        if (phase_ == Phase::Demo) PosePlayback(car, demoTime_, demoPaused_ || demoDone_ || UiOpen() ? 0.0f : DemoRate(), 0.0f, 0.0f);
         return;
     }
 
@@ -559,17 +745,23 @@ void TitanTrainer::OnPhysicsTick(CarWrapper car, ControllerInput& input) {
         t.z = car.GetLocation().Z;
         t.speed = liveSpeed_;
         t.stickFwd = input.DodgeForward;
-        t.stickSide = input.DodgeStrafe;
+        t.stickSide = StickSide(input);
+        t.yawDeg = rot.Yaw * kRotToDeg;
+        t.slide = input.Handbrake != 0;
         coach_.update(t);
         // Nothing attempted for 3 s of game time: start over rather than drive into the wall.
-        if (coach_.finished || (coach_.jumps == 0 && attemptTick_ > 360)) FinishAttempt();
+        const bool cut = miss_ == Miss::Restart && coach_.fault != DashCoach::Fault::None; // do not even wait for the car to settle
+        if (coach_.finished || cut || (coach_.jumps == 0 && attemptTick_ > 360)) FinishAttempt();
     }
+    if (Waiting()) input = ControllerInput{}; // the key that clears the message must not drive
 }
 
 void TitanTrainer::FinishAttempt() {
     if (coach_.jumps == 0) { StartPractice(); return; }
     phase_ = Phase::Result;
-    resultUntil_ = NowSec() + (coach_.succeeded() ? 2.0 : 3.5); // misses take longer to read
+    resultUntil_ = NowSec() + 2.0;
+    waitKey_ = false;
+    if (!coach_.succeeded() || coach_.partial()) WaitForKey();
     ++attempts_;
     bestChain_ = std::max(bestChain_, coach_.goodDashes());
     SetProgress("");
@@ -597,6 +789,7 @@ void TitanTrainer::FinishAttempt() {
             SetProgress(Lang::Tr(Lang::Str::SlowDown, SpeedText(practiceSpeed_)));
             failStreak_ = 0;
         }
+        if (miss_ == Miss::Restart) StartPractice();
     }
 }
 
@@ -759,5 +952,5 @@ void TitanTrainer::PoseGhost() {
     CarWrapper ghost = FindCar(ghost_);
     if (ghost.IsNull()) return;
     const float t = phase_ == Phase::Attempt || phase_ == Phase::Result ? attemptTick_ * DashCoach::kTickSec : 0.0f;
-    PosePlayback(ghost, t, phase_ == Phase::Attempt ? 1.0f : 0.0f, kGhostAhead, kGhostLane);
+    PosePlayback(ghost, t, phase_ == Phase::Attempt ? 1.0f : 0.0f, kGhostAhead, Current().mirrored ? -kGhostLane : kGhostLane); // away from where the player drifts
 }

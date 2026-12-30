@@ -71,6 +71,17 @@ inline Dir DirMeant(float fwd, float side, Dir expected) {
     return (fwd * ef + side * es) / n >= 0.819f ? expected : raw; // cos 35
 }
 
+// Whether powerslide is asked for between dash i and the next one. In a straight chain, from the first dash to the end.
+// In a turn (side: +1 right, -1 left), only to swing the car before a sideways dash.
+inline bool AsksSlide(const std::vector<Dir>& plan, size_t i, float side) {
+    if (side == 0.0f) return i < plan.size();
+    return i + 1 < plan.size() && plan[i + 1] == (side > 0.0f ? Dir::R : Dir::L);
+}
+// Held at the next press, or for a good part of the time before it: the player may squeeze it a little late.
+inline bool SlideHeld(bool atPress, int held, int span) { return atPress || held * 5 >= span * 2; }
+constexpr int kLastSlideTicks = 24; // after the last dash, there is no next press to wait for
+constexpr int kMaxSlideTicks = 48;  // later, the player has given up on the chain
+
 // One physics tick (120 Hz of game time, whatever the slow-motion factor).
 struct Tick {
     int contacts = 4;
@@ -84,6 +95,8 @@ struct Tick {
     float speed = 0.0f;   // horizontal
     float stickFwd = 0.0f;
     float stickSide = 0.0f;
+    float yawDeg = 0.0f;  // > 0: turned right
+    bool slide = false;
 };
 
 struct Dash {
@@ -99,6 +112,8 @@ struct Dash {
     bool measured = false;
     bool rolledOver = false;
     bool grounded = false;  // wheel contact at the press
+    int slideHeld = 0, slideSpan = 0; // ticks
+    bool slideJudged = false, slideMissed = false; // asked for after this dash, and not held: the dash still counts
     // Sideways dashes mostly redirect the car, so only forward ones have to gain speed.
     bool good() const {
         const bool forward = dir == Dir::F || dir == Dir::FL || dir == Dir::FR;
@@ -107,7 +122,7 @@ struct Dash {
     static constexpr float kMinGain = 100.0f;
 };
 
-enum class Fault { None, TooEarly, TooFlat, TooLate, DoubleJump, FlippedOver, WrongDirection, WeakDash };
+enum class Fault { None, TooEarly, TooFlat, TooLate, DoubleJump, FlippedOver, WrongDirection, WeakDash, NoTurn };
 
 struct Coach {
     std::vector<Dir> plan;      // expected dodge directions (may be empty)
@@ -121,10 +136,21 @@ struct Coach {
     int readyTicks = 0;
     bool finished = false;
     float topSpeed = 0.0f;
-    float leanPeak = 0.0f;      // largest signed roll reached between the jump and the first dash
+    float landRoll = 0.0f;      // signed roll when the first wheel came down after the jump
+    bool landed = false;
     bool pressedBeforeRockBack = false;
+    float minTurn = 0.0f;       // turning lesson: how far the nose must turn, towards its sideways dashes (0: straight chain)
+    float turned = 0.0f;        // degrees towards that side from the first dash to the last (after it, even a straight chain swings around)
+    int faultDash = -1;         // the dash that went wrong: more may follow before the run ends
+    int steerTicks = 0;         // stick towards the turn without powerslide, before the first dash
 
-    void reset(std::vector<Dir> p) { *this = Coach{}; plan = std::move(p); }
+    void reset(std::vector<Dir> p, float turn = 0.0f) { *this = Coach{}; plan = std::move(p); minTurn = turn; }
+
+    // Side of the turn: +1 right, -1 left, 0 for a straight chain.
+    float turnSide() const {
+        if (minTurn > 0.0f) for (Dir d : plan) if (d == Dir::L || d == Dir::R) return d == Dir::R ? 1.0f : -1.0f;
+        return 0.0f;
+    }
 
     int goodDashes() const {
         int n = 0;
@@ -135,6 +161,15 @@ struct Coach {
         }
         return n;
     }
+    std::vector<int> slidesMissed() const { // dash numbers, from 1
+        std::vector<int> out;
+        for (size_t i = 0; i < dashes.size(); ++i) if (dashes[i].slideMissed) out.push_back(static_cast<int>(i) + 1);
+        return out;
+    }
+    bool steerMissed() const { return turnSide() != 0.0f && (landed || !dashes.empty()) && steerTicks < 3; }
+    // The chain passed, but a move that was asked for is missing.
+    bool partial() const { return succeeded() && (steerMissed() || !slidesMissed().empty()); }
+    bool rolledTooSoonInTurn() const { return fault == Fault::FlippedOver && soonInTurn_; }
     bool succeeded() const { return !plan.empty() && fault == Fault::None && goodDashes() >= static_cast<int>(plan.size()); }
     Dir nextDir() const { return dashes.size() < plan.size() ? plan[dashes.size()] : Dir::None; }
 
@@ -144,9 +179,14 @@ struct Coach {
         ++tick;
         topSpeed = std::max(topSpeed, s.speed);
         measureLast(s);
+        if (const float side = turnSide(); side != 0.0f) {
+            if (!dashes.empty() && dashes.size() < plan.size()) turned += std::remainder(s.yawDeg - prev_.yawDeg, 360.0f) * side;
+            else if (jumps > 0 && s.contacts == 0 && !s.slide && s.stickSide * side > 0.4f) ++steerTicks;
+        }
 
         const bool newDodge = s.doubleJumped && !prev_.doubleJumped;
         const bool newJump = s.jumped && !prev_.jumped && !newDodge;
+        watchSlide(s, newDodge || newJump);
 
         // Pressing again once the chain is complete is not a mistake: the run just ends there.
         const bool complete = !plan.empty() && dashes.size() >= plan.size() && fault == Fault::None;
@@ -155,7 +195,7 @@ struct Coach {
         } else if (newDodge) onDodge(s);
         else if (newJump) onJump();
 
-        if (jumps > 0 && dashes.empty() && std::fabs(s.rollDeg) > std::fabs(leanPeak)) leanPeak = s.rollDeg;
+        if (jumps > 0 && dashes.empty() && !landed && tick - lastJumpTick_ > 15 && s.contacts > 0) { landed = true; landRoll = prev_.rollDeg; }
 
         // Ready: airborne-or-tilted state in which the next press is a dodge with wheels on the turf.
         // A wheel still counts just after leaving the ground, so ignore the first ticks of the hop.
@@ -173,6 +213,7 @@ struct Coach {
 
         if (std::fabs(s.rollDeg) > 100.0f && s.z < 160.0f && !dashes.empty() && fault == Fault::None) {
             dashes.back().rolledOver = true;
+            if (dashes.back().slideSpan >= kLastSlideTicks / 2) judgeSlide(false);
             setFault(Fault::FlippedOver);
         }
 
@@ -185,13 +226,16 @@ struct Coach {
 
     // Measured in game: a sideways dash after a diagonal one rolls the car over every time, unless the car
     // has first rocked back onto the wheels opposite to the dash (roll of 6 degrees or more).
+    // While turning, the car has to be level instead: it tips the other way after the first dash, and comes back
+    // from its lean into the turn after the others.
     bool mustRockBack(Dir next, float rollDeg) const {
         if (dashes.empty() || (next != Dir::L && next != Dir::R)) return false;
+        if (const float side = turnSide(); side != 0.0f) return dashes.size() == 1 ? rollDeg * side < kLevelDeg : rollDeg * side > 0.0f;
         const Dir last = dashes.back().dir;
         if (last != Dir::FL && last != Dir::FR) return false;
         return (next == Dir::L ? rollDeg : -rollDeg) < kRockBackDeg;
     }
-    static constexpr float kRockBackDeg = 6.0f;
+    static constexpr float kRockBackDeg = 6.0f, kLevelDeg = -2.5f;
 
 private:
     Tick prev_;
@@ -199,14 +243,16 @@ private:
     int firstContactTick_ = -1;
     int groundTicks_ = 0;
     int faultTick_ = 0;
+    bool soonInTurn_ = false;
 
     void setFault(Fault f) {
         if (fault != Fault::None) return;
         fault = f;
         faultTick_ = tick;
+        faultDash = static_cast<int>(dashes.size()) - 1;
         switch (f) {
         case Fault::TooEarly: message = "TOO EARLY - wait until a wheel touches the grass"; break;
-        case Fault::TooFlat: message = "TOO FLAT - lean about 30 degrees before you land"; break;
+        case Fault::TooFlat: message = "TOO FLAT - lean more before you land"; break;
         case Fault::TooLate:
             message = dashes.empty() ? "TOO LATE - press jump the moment the first wheel touches"
                                      : "TOO LATE - 3 wheels were down, so you jumped instead of dashing";
@@ -214,7 +260,8 @@ private:
         case Fault::DoubleJump: message = "DOUBLE JUMP - push the stick BEFORE pressing jump"; break;
         case Fault::FlippedOver: {
             const Dir d = dashes.back().dir;
-            if (pressedBeforeRockBack)
+            if (soonInTurn_) message = "ROLLED OVER - too soon: dash sideways only once the car is level";
+            else if (pressedBeforeRockBack)
                 message = std::string("ROLLED OVER - too soon: let the car rock back onto its ") + (d == Dir::L ? "RIGHT" : "LEFT") + " wheels first";
             else if (dashes.size() > 1 && (d == Dir::FL || d == Dir::FR)) message = "ROLLED OVER - too late: press sooner, before the car leans that far";
             else message = "ROLLED OVER - dash away from the wheels that touch";
@@ -223,6 +270,7 @@ private:
         case Fault::WrongDirection:
             message = std::string("WRONG WAY - you went ") + DirName(dashes.back().dir) + ", expected " + DirName(dashes.back().expected);
             break;
+        case Fault::NoTurn: message = "NO TURN - keep the stick towards the turn between the dashes"; break;
         case Fault::WeakDash: message = "WEAK DASH - lean more so the flip pushes off the grass"; break;
         default: break;
         }
@@ -246,10 +294,29 @@ private:
         d.rollDeg = prev_.rollDeg;
         d.speedBefore = prev_.speed;
         d.grounded = prev_.contacts >= 1 || prev_.z < 42.0f;
-        pressedBeforeRockBack = mustRockBack(d.dir, prev_.rollDeg);
+        if (fault == Fault::None) pressedBeforeRockBack = mustRockBack(d.dir, prev_.rollDeg);
+        if (fault == Fault::None) soonInTurn_ = turnSide() != 0.0f && (soonInTurn_ || pressedBeforeRockBack); // it often rolls over one dash later
         dashes.push_back(d);
         if (!d.grounded) setFault(Fault::TooEarly);
         else if (d.expected != Dir::None && d.dir != d.expected) setFault(Fault::WrongDirection);
+    }
+
+    void judgeSlide(bool atPress) {
+        if (dashes.empty() || fault != Fault::None || !AsksSlide(plan, dashes.size() - 1, turnSide())) return;
+        Dash& d = dashes.back();
+        if (d.slideJudged) return;
+        d.slideJudged = true;
+        d.slideMissed = !SlideHeld(atPress, d.slideHeld, d.slideSpan);
+    }
+
+    void watchSlide(const Tick& s, bool pressed) {
+        if (dashes.empty()) return;
+        Dash& d = dashes.back();
+        const bool last = dashes.size() >= plan.size();
+        if (pressed || (last && tick - d.tick > kLastSlideTicks)) { judgeSlide(!last && (s.slide || prev_.slide)); return; }
+        if (d.slideSpan >= kMaxSlideTicks) return;
+        ++d.slideSpan;
+        d.slideHeld += s.slide;
     }
 
     void measureLast(const Tick& s) {
@@ -268,6 +335,8 @@ private:
     void finish() {
         finished = true;
         ready = cue = false;
+        judgeSlide(false);
+        if (succeeded() && turned < minTurn) setFault(Fault::NoTurn);
         if (succeeded()) message = "CLEAN CHAIN!";
         else if (fault == Fault::None && plan.empty()) message = dashes.empty() ? "" : "CHAIN OVER";
         else if (fault == Fault::None) message = dashes.empty() ? "NO DASH - press jump again when a wheel touches"

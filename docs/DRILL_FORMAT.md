@@ -18,7 +18,11 @@ The lessons in `drills/*.json` are built into the plugin. To add your own, put a
 }
 ```
 
+- `id`: a built-in lesson also has its moving picture under that name in `drills/previews`, listed in `TitanTrainer.rc`. For your own lessons the menu shows a drawn car instead.
 - `kind`: `lesson` (demo and practice) or `titan` (replay clip, watch only).
+- `lean` (optional): `[min, max]`, the right lean when the first wheel lands, in degrees. 25 to 28 when missing.
+- `pack` (optional): the pack it belongs to in the menu. `titan_dash` for lessons and `titan_replays` for clips when missing. The name of a new pack goes in `LangStrings.inc` and `Packs()`.
+- `turn` (optional): a turning lesson. Degrees the nose must turn, from the first dash to the last, towards the sideways dashes.
 - `steps`: sorted by `time` in seconds. Steps with `"action": "dash"` form the sequence to perform; `dir` is `F`, `FL`, `FR`, `L`, `R`, `B`, `BL` or `BR`.
 - `frames` columns: `t, x, y, z, pitch, yaw, roll, vx, vy, vz, throttle, stickX, stickY, jump, boosting, handbrake, contacts`.
   - Unreal units; angles in radians, pitch > 0 nose up, roll > 0 right side down.

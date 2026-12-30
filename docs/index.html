@@ -107,15 +107,15 @@ footer { border-top: 1px solid var(--line); padding: 32px 0 48px; }
 </div></section>
 
 <section><div class="wrap">
-  <h2><span class="en">Six lessons, from one dash to seven</span><span class="fr">Six leçons, d'un dash à sept</span></h2>
-  <p class="muted" style="margin-top:14px"><span class="en">Each one was recorded in the real game physics. The curve is the speed of the car, each marker is a dash.</span><span class="fr">Chacune a été enregistrée dans la vraie physique du jeu. La courbe montre la vitesse de la voiture, chaque repère est un dash.</span></p>
+  <h2><span class="en">Seven lessons, from one dash to seven</span><span class="fr">Sept leçons, d'un dash à sept</span></h2>
+  <p class="muted" style="margin-top:14px"><span class="en">Each one was recorded in the real game physics, and the last one turns like Titan. The curve is the speed of the car, each marker is a dash.</span><span class="fr">Chacune a été enregistrée dans la vraie physique du jeu, et la dernière tourne comme Titan. La courbe montre la vitesse de la voiture, chaque repère est un dash.</span></p>
   <div class="tabs" role="tablist"></div>
   <div class="chart" id="chart" role="tabpanel"></div>
 </div></section>
 
 <section id="console"><div class="wrap">
   <h2><span class="en">On console? Learn with the video</span><span class="fr">Sur console ? Apprends avec la vidéo</span></h2>
-  <p style="margin-top:14px"><span class="en">BakkesMod only runs on PC, but the dashes work on PlayStation, Xbox and Switch too. This video is Lesson Pack 1: the same six lessons in slow motion, then at real speed, with the common mistakes and what the coach says about them.</span><span class="fr">BakkesMod ne marche que sur PC, mais les dashs fonctionnent aussi sur PlayStation, Xbox et Switch. Cette vidéo est le pack de leçons n° 1 : les six mêmes leçons au ralenti, puis à vitesse réelle, avec les erreurs courantes et ce qu'en dit le coach. Les textes de la vidéo sont en anglais.</span></p>
+  <p style="margin-top:14px"><span class="en">BakkesMod only runs on PC, but the dashes work on PlayStation, Xbox and Switch too. This video is Lesson Pack 1: the first six lessons in slow motion, then at real speed, with the common mistakes and what the coach says about them.</span><span class="fr">BakkesMod ne marche que sur PC, mais les dashs fonctionnent aussi sur PlayStation, Xbox et Switch. Cette vidéo est le pack de leçons n° 1 : les six premières leçons au ralenti, puis à vitesse réelle, avec les erreurs courantes et ce qu'en dit le coach. Les textes de la vidéo sont en anglais.</span></p>
   <iframe class="media player" id="player" src="https://www.youtube-nocookie.com/embed/UM0FH0vPD54?rel=0&amp;enablejsapi=1" title="Titan Dash Tutorial: 6 Lessons in Slow Motion" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
   <div class="tabs" id="chapters" role="group" aria-label="Lessons in the video" style="margin-bottom:0"></div>
   <p class="muted small"><span class="en">Pick a lesson, repeat it in Free Play until it feels natural, then move on. It is hard to master: expect to miss a lot at first. <a href="https://youtu.be/UM0FH0vPD54">Watch on YouTube</a></span><span class="fr">Choisis une leçon, répète-la en jeu libre jusqu'à ce qu'elle vienne toute seule, puis passe à la suivante. C'est dur à maîtriser : tu vas beaucoup rater au début. <a href="https://youtu.be/UM0FH0vPD54">Voir sur YouTube</a></span></p>
@@ -131,7 +131,7 @@ footer { border-top: 1px solid var(--line); padding: 32px 0 48px; }
 </div>
 <div class="wrap facts">
   <div><h3><span class="en">Watch Titan itself</span><span class="fr">Regarde Titan lui-même</span></h3><p class="muted"><span class="en">Four sequences taken from its replays, up to 31 dashes in a row.</span><span class="fr">Quatre séquences tirées de ses replays, jusqu'à 31 dashs d'affilée.</span></p></div>
-  <div><h3><span class="en">Controller, keyboard or mouse</span><span class="fr">Manette, clavier ou souris</span></h3><p class="muted"><span class="en">Everything can be done from the controller, with PlayStation or Xbox buttons on screen.</span><span class="fr">Tout se fait à la manette, avec les boutons PlayStation ou Xbox à l'écran.</span></p></div>
+  <div><h3><span class="en">Controller, keyboard or mouse</span><span class="fr">Manette, clavier ou souris</span></h3><p class="muted"><span class="en">The lessons show the keys and buttons you drive with, drawn as on your PlayStation or Xbox controller. You can change them all.</span><span class="fr">Les leçons montrent tes propres touches, dessinées comme sur ta manette PlayStation ou Xbox. Tu peux toutes les changer.</span></p></div>
   <div><h3><span class="en">Six languages</span><span class="fr">Six langues</span></h3><p class="muted"><span class="en">English, French, Spanish, German, Italian and Portuguese.</span><span class="fr">Français, anglais, espagnol, allemand, italien et portugais.</span></p></div>
 </div></section>
 
@@ -182,7 +182,7 @@ chapters.addEventListener("click", e => { const b = e.target.closest("button"); 
 function setLang(l) {
   lang = root.lang = l;
   document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === l));
-  chapters.innerHTML = LESSONS.map((m, i) => `<button type="button" data-t="${starts[i]}">${i + 1}. ${m[l]}</button>`).join("");
+  chapters.innerHTML = LESSONS.slice(0, starts.length).map((m, i) => `<button type="button" data-t="${starts[i]}">${i + 1}. ${m[l]}</button>`).join("");
   draw();
 }
 tabs.addEventListener("click", e => { const b = e.target.closest("button"); if (b) { shown = +b.dataset.i; draw(); tabs.children[shown].focus(); } });

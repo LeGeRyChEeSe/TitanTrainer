@@ -9,7 +9,11 @@ namespace GameMenu {
 // The main menu list (Play, Garage...) is on screen with nothing over it.
 bool AtRoot(GameWrapper& game);
 
+// Any of the game's menus is open, such as the pause menu.
+bool Any(GameWrapper& game);
+
 // While blocked, the menus ignore the controller; plugins still see it.
+// A menu that opens while blocked stays deaf for good.
 void Block(GameWrapper& game, bool blocked);
 
 // Left stick as the menus read it (there is no car to read it from), up and right positive.

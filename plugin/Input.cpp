@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include "GameMenu.h"
+#include "KeyIcons.h"
 #include "TitanTrainer.h"
 #include "imgui.h"
 
@@ -14,11 +15,6 @@ using Lang::Str;
 using Lang::Tr;
 
 namespace {
-
-double Now() {
-    using namespace std::chrono;
-    return duration<double>(steady_clock::now().time_since_epoch()).count();
-}
 
 // Parameters of GameViewportClient_TA.HandleKeyPress
 struct KeyParams {
@@ -82,11 +78,26 @@ constexpr ActionInfo kActions[] = {
     { "menu_right", "Right", "XboxTypeS_DPad_Right", 1 },
     { "menu_select", "Enter", "XboxTypeS_A", 1 },
     { "menu_close", kNoKey, "XboxTypeS_B", 1 }, // Escape always closes
+    { "menu_prev_tab", "PageUp", "XboxTypeS_LeftShoulder", 1 },
+    { "menu_next_tab", "PageDown", "XboxTypeS_RightShoulder", 1 },
+    { "menu_display", "D", "XboxTypeS_X", 3 },
+    { "menu_keys", "K", "XboxTypeS_Y", 3 },
+    { "menu_language", "L", "XboxTypeS_RightTrigger", 3 },
+    { "menu_news", "N", "XboxTypeS_LeftThumbStick", 3 },
+    { "menu_warnings", "C", "XboxTypeS_LeftTrigger", 3 },
+    { "display_hide", "H", "XboxTypeS_X", 4 }, // not on the same pages as those above
+    { "display_reset", "R", "XboxTypeS_Y", 4 },
+    { "display_smaller", "O", "XboxTypeS_LeftTrigger", 4 },
+    { "display_bigger", "P", "XboxTypeS_RightTrigger", 4 },
     { "home", kNoKey, "XboxTypeS_LeftShoulder", 2 }, // the game does not use L1 / LB on that screen
 };
 static_assert(std::size(kActions) == kActionCount);
 
+bool InMenu(int action) { return action >= static_cast<int>(Action::NavUp) && action <= static_cast<int>(Action::Bigger); }
+
 std::string CvarName(int action, bool pad) { return std::string(pad ? "tt_pad_" : "tt_key_") + kActions[action].id; }
+
+} // namespace
 
 std::string ActionLabel(int action) {
     auto both = [](Str a, Str b) { return std::string(Lang::Raw(a)) + " / " + Lang::Raw(b); };
@@ -101,12 +112,21 @@ std::string ActionLabel(int action) {
     case Action::NavRight: return Lang::Raw(Str::NavRight);
     case Action::Accept: return Lang::Raw(Str::KeySelect);
     case Action::Back: return Lang::Raw(Str::KeyClose);
+    case Action::PrevTab: return Lang::Raw(Str::NavPrevTab);
+    case Action::NextTab: return Lang::Raw(Str::NavNextTab);
+    case Action::MenuLook: return Lang::Raw(Str::LookButton);
+    case Action::MenuKeys: return Lang::Raw(Str::KeysButton);
+    case Action::MenuLang: return Lang::Raw(Str::Language);
+    case Action::MenuNews: return Lang::Raw(Str::NewsTitle);
+    case Action::Warnings: return Lang::Raw(Str::ConflictToggle);
+    case Action::Hide: return Lang::Raw(Str::LookHide);
+    case Action::Usual: return Lang::Raw(Str::LookResetOne);
+    case Action::Smaller: return std::string(Lang::Raw(Str::LookSize)) + " -";
+    case Action::Bigger: return std::string(Lang::Raw(Str::LookSize)) + " +";
     case Action::Home: return Lang::Raw(Str::BindHome);
     default: return Lang::Raw(Str::BindTitle);
     }
 }
-
-} // namespace
 
 std::string KeyLabel(const std::string& key, bool playStation) {
     struct Name { const char* key; const char* ps; const char* xbox; };
@@ -118,10 +138,13 @@ std::string KeyLabel(const std::string& key, bool playStation) {
         { "Multiply", "Num *", "Num *" }, { "Add", "Num +", "Num +" }, { "Subtract", "Num -", "Num -" }, { "Divide", "Num /", "Num /" },
     };
     const std::pair<const char*, Str> faces[] = { { "XboxTypeS_A", Str::BtnCross }, { "XboxTypeS_B", Str::BtnCircle }, { "XboxTypeS_X", Str::BtnSquare }, { "XboxTypeS_Y", Str::BtnTriangle } };
-    const std::pair<const char*, Str> words[] = { { "Up", Str::NavUp }, { "Down", Str::NavDown }, { "Left", Str::NavLeft }, { "Right", Str::NavRight }, { "Enter", Str::KeyEnter }, { "SpaceBar", Str::KeySpace } };
+    const std::pair<const char*, Str> words[] = { { "Up", Str::NavUp }, { "Down", Str::NavDown }, { "Left", Str::NavLeft }, { "Right", Str::NavRight }, { "Enter", Str::KeyEnter }, { "SpaceBar", Str::KeySpace }, { "Escape", Str::KeyEsc } };
     for (const auto& [k, ps] : faces) if (key == k) return playStation ? Lang::Raw(ps) : key.substr(key.size() - 1);
     for (const auto& [k, w] : words) if (key == k) return Lang::Raw(w);
     for (const auto& n : names) if (key == n.key) return playStation ? n.ps : n.xbox;
+    static const std::pair<const char*, const char*> others[] = { { "LeftShift", "Shift" }, { "RightShift", "Shift" }, { "LeftControl", "Ctrl" }, { "RightControl", "Ctrl" },
+        { "LeftAlt", "Alt" }, { "RightAlt", "Alt Gr" }, { "LeftMouseButton", "Mouse 1" }, { "RightMouseButton", "Mouse 2" }, { "MouseScrollUp", "Mouse ^" }, { "MouseScrollDown", "Mouse v" } };
+    for (const auto& [k, name] : others) if (key == k) return name;
     const int i = FindKey(key);
     if (i < 0) return key;
     const int vk = Keys()[i].vk;
@@ -173,6 +196,26 @@ std::vector<TitanTrainer::Nav> TitanTrainer::TakeNav() {
     return out;
 }
 
+// A shortcut of the menu. Left out when the player has given the same key to the navigation.
+std::string TitanTrainer::QuickKey(Nav n, bool pad) const {
+    const std::string key = KeyOf(static_cast<Action>(static_cast<int>(Action::NavUp) + static_cast<int>(n)), pad);
+    for (int a = static_cast<int>(Action::NavUp); a <= static_cast<int>(Action::NextTab); ++a) if (KeyOf(static_cast<Action>(a), pad) == key) return "";
+    return key;
+}
+
+// Render thread: the same on the keyboard.
+void TitanTrainer::ReadQuickKeys() {
+    for (Nav n : kQuick)
+        if (!QuickKey(n, false).empty() && UiKeyPressed(static_cast<Action>(static_cast<int>(Action::NavUp) + static_cast<int>(n)), n >= Nav::Smaller)) { usingPad_ = false; PushNav(n); }
+}
+
+// The key that opens the menu can also do something inside it. It then no longer closes it.
+bool TitanTrainer::UsedInMenu(const std::string& key, bool pad) const {
+    if (key.empty()) return false;
+    for (int a = static_cast<int>(Action::NavUp); a <= static_cast<int>(Action::Bigger); ++a) if (KeyOf(static_cast<Action>(a), pad) == key) return true;
+    return false;
+}
+
 // Every key and button on its way to the game. This can only watch: changing the event has no effect.
 void TitanTrainer::OnKey(void* params) {
     auto* k = static_cast<KeyParams*>(params);
@@ -183,9 +226,15 @@ void TitanTrainer::OnKey(void* params) {
     if (k->gamepad) { if (k->type == 1) padDown_.erase(k->key); else padDown_.insert(k->key); }
     if (k->type == 1) {
         for (int i = 0; i < 4; ++i) if (is(nav(i))) padHeld_[i] = false;
+        if (quickHeld_ >= 0 && key == QuickKey(static_cast<Nav>(quickHeld_), true)) quickHeld_ = -1;
         return;
     }
     if (k->type == 0) usingPad_ = k->gamepad != 0;
+    if (key == "XboxTypeS_Start" && k->type == 0 && UiOpen()) { // the pause menu is opening: leave it the screen
+        capture_ = Capture::None;
+        menuVisible_ = listOpen_ = false;
+        return;
+    }
     if (capture_ == Capture::Pad && k->type == 0) {
         if (IsPadKey(key) && FindKey(key) >= 0) {
             capture_ = Capture::None;
@@ -197,14 +246,34 @@ void TitanTrainer::OnKey(void* params) {
         if (is(Action::Home) || (key == "LeftMouseButton" && MouseOnHomeButton())) { home_ = false; OpenFreeplay(); return; }
     }
     if (running_ && !UiOpen() && k->type == 0 && capture_ == Capture::None && !gameWrapper->IsPaused())
-        for (int i = 0; i < 4; ++i) if (is(static_cast<Action>(i))) lessonHit_[i] = true;
-    if (!UiOpen() || gameWrapper->IsInOnlineGame()) return;
-    if (key == "XboxTypeS_Start" && k->type == 0) { menuVisible_ = listOpen_ = false; return; } // the pause menu is opening: leave it the screen
+    {
+        bool other = key != "Escape" && key != "XboxTypeS_Start"; // those open the pause menu
+        for (int i = 0; i < 4; ++i) if (is(static_cast<Action>(i))) { lessonHit_[i] = true; other = false; }
+        { std::lock_guard<std::mutex> lock(uiMutex_); other = other && key != (k->gamepad ? bindPad_ : bindKeyboard_); }
+        if (other) {
+            demoError_.clear(); // comes back at once if this press is wrong too
+            keyPressed_ = Waiting() && Now() - waitKeySince_ > 0.7;
+        }
+    }
+    if (gameWrapper->IsInOnlineGame()) return;
+    // In Free Play BakkesMod leaves the D-pad to the game and does not run what is bound to it.
+    if (!UiOpen() && inFreeplay_ && k->gamepad && k->type == 0 && key.find("DPad") != std::string::npos && Now() - menuOpenedAt_ > 0.05 && !gameWrapper->IsPaused()) {
+        bool opens;
+        { std::lock_guard<std::mutex> lock(uiMutex_); opens = key == bindPad_; }
+        if (opens) { ToggleMenu(); return; }
+    }
+    if (!UiOpen()) return;
     if (!k->gamepad) return; // Render() reads the keyboard
-    for (int i = 0; i < 6; ++i) {
+    if (Now() - menuOpenedAt_ < 0.05) return; // the press that opened the menu
+    for (int i = 0; i < kNavCount; ++i) {
         if (!is(nav(i))) continue;
         if (i < 4) padHeld_[i] = true;
         else if (k->type == 0) PushNav(static_cast<Nav>(i));
+    }
+    for (Nav n : kQuick) {
+        if (k->type != 0 || key != QuickKey(n, true)) continue;
+        PushNav(n);
+        if (n >= Nav::Smaller) { quickHeld_ = static_cast<int>(n); quickRepeatAt_ = Now() + 0.35; }
     }
 }
 
@@ -218,7 +287,7 @@ bool TitanTrainer::MenuKeyReleased() {
     const bool down = k.vk ? ImGui::IsKeyDown(k.vk) : ImGui::IsMouseDown(k.mouse), released = k.vk ? ImGui::IsKeyReleased(k.vk) : ImGui::IsMouseReleased(k.mouse);
     const bool close = released && menuKeyArmed_; // not the end of the press that opened the menu
     if (!down) menuKeyArmed_ = true;
-    return close;
+    return close && !UsedInMenu(bindKeyboard_, false);
 }
 
 // The chosen keys that close the menu or the list, for ShouldBlockInput.
@@ -240,10 +309,13 @@ void TitanTrainer::ReadStick(float x, float y) {
 
 void TitanTrainer::UpdateGameMenu() {
     const double now = Now();
-    const bool online = gameWrapper->IsInOnlineGame(), open = UiOpen() && !online;
+    const bool online = gameWrapper->IsInOnlineGame(), under = UiOpen() && GameMenu::Any(*gameWrapper);
+    // Paused behind ours, by a controller unplugged for example: leave it the screen.
+    if (inFreeplay_ && under && blockAt_ != 0.0 && !gameMenuBlocked_ && !gameMenuUnder_) { capture_ = Capture::None; menuVisible_ = listOpen_ = false; }
+    const bool open = UiOpen() && !online;
     if (!open) blockAt_ = 0.0;
-    else if (blockAt_ == 0.0) blockAt_ = now + 2.0;
-    if (open) {
+    else if (blockAt_ == 0.0) { blockAt_ = now + 2.0; gameMenuUnder_ = under; }
+    if (open && (under || !inFreeplay_)) {
         // Not before the button that opened ours is up: the game would believe it is still held (R3: music playlists).
         if (gameMenuBlocked_ || padDown_.empty() || now > blockAt_) {
             GameMenu::Block(*gameWrapper, true); // every frame: a new screen may have opened
@@ -254,6 +326,7 @@ void TitanTrainer::UpdateGameMenu() {
         GameMenu::Block(*gameWrapper, false); // once the button that closed ours is up, or the game would go back too
         gameMenuBlocked_ = false;
     }
+    if (open && inFreeplay_ && !under) gameMenuUnder_ = false;
     if (!inFreeplay_) { // no car to read the stick from
         float x = 0, y = 0;
         if (!open) { stickNav_ = -1; stickArmed_ = false; }
@@ -272,13 +345,9 @@ void TitanTrainer::UpdateNav() {
     if (capture_ != Capture::None && Now() - captureSeen_ > 0.3) capture_ = Capture::None;
     DetectPad();
     Lang::keyboard = !usingPad_;
-    if (capture_ == Capture::Pad) { // in case the button does not come through HandleKeyPress
-        for (const auto& k : Keys())
-            if (IsPadKey(k.name) && gameWrapper->IsKeyPressed(gameWrapper->GetFNameIndexByString(k.name))) { capture_ = Capture::None; OnBindKey(k.name); break; }
-    }
     if (!UiOpen()) {
         std::fill(std::begin(padHeld_), std::end(padHeld_), false);
-        navDir_ = -1;
+        navDir_ = quickHeld_ = -1;
         PlayerControllerWrapper pc = gameWrapper->GetPlayerController();
         if (!pc.IsNull()) {
             const bool pad = pc.GetbUsingGamepad();
@@ -288,6 +357,7 @@ void TitanTrainer::UpdateNav() {
         }
         return;
     }
+    if (quickHeld_ >= 0 && Now() >= quickRepeatAt_) { quickRepeatAt_ = Now() + 0.07; PushNav(static_cast<Nav>(quickHeld_)); }
     int dir = stickNav_;
     if (dir >= 0) usingPad_ = true; // the keyboard does not reach the car while the menu is open
     for (int i = 0; i < 4; ++i) if (padHeld_[i]) dir = i;
@@ -328,8 +398,9 @@ std::string TitanTrainer::KeyOf(Action a, bool pad) const {
 
 // Render thread, while the menu or the list is open.
 bool TitanTrainer::UiKeyPressed(Action a, bool repeat) const {
-    auto pressed = [repeat](int i) {
-        if (i < 0) return false;
+    const int opener = menuKeyArmed_ ? -1 : FindKey(bindKeyboard_); // still down since it opened the menu
+    auto pressed = [repeat, opener](int i) {
+        if (i < 0 || i == opener) return false;
         const Key& k = Keys()[i];
         return k.vk ? ImGui::IsKeyPressed(k.vk, repeat) : ImGui::IsMouseClicked(k.mouse, repeat);
     };
@@ -338,7 +409,7 @@ bool TitanTrainer::UiKeyPressed(Action a, bool repeat) const {
     // Space also selects, as long as the player has not chosen otherwise.
     static const int space = FindKey("SpaceBar"), enter = FindKey("Enter");
     if (a != Action::Accept || key != enter) return false;
-    for (int i = static_cast<int>(Action::NavUp); i <= static_cast<int>(Action::Back); ++i) if (keys_[i][0] == space) return false;
+    for (int i = static_cast<int>(Action::NavUp); i <= static_cast<int>(Action::Bigger); ++i) if (keys_[i][0] == space) return false;
     return pressed(space);
 }
 
@@ -361,26 +432,69 @@ void TitanTrainer::ResetKeys() {
     std::string shortcut[2];
     { std::lock_guard<std::mutex> lock(uiMutex_); bindPending_.clear(); shortcut[0] = bindKeyboard_; shortcut[1] = bindPad_; }
     for (int pad = 0; pad < 2; ++pad)
-        if (std::any_of(std::begin(kActions), std::end(kActions), [&](const ActionInfo& a) { return shortcut[pad] == (pad ? a.pad : a.keyboard); })) RemoveBinds(pad == 1);
+        if (std::any_of(std::begin(kActions), std::end(kActions), [&](const ActionInfo& a) { return !InMenu(static_cast<int>(&a - kActions)) && shortcut[pad] == (pad ? a.pad : a.keyboard); })) RemoveBinds(pad == 1);
+    DefaultShortcut();
     cvarManager->executeCommand("writeconfig", false);
 }
 
 // The keys the game drives, resets and pauses with: a lesson action on one of them would do both.
 void TitanTrainer::RefreshGameKeys() {
     static const char* const actions[] = { "Throttle", "Steer", "Yaw", "Pitch", "Roll", "ToggleRoll", "Boost", "Jump", "Handbrake", "ResetTraining", "ToggleMidGameMenu" };
+    static const char* const driving[] = { "Jump", "ThrottleForward", "Handbrake", "RollLeft", "RollRight", "ToggleRoll", "YawLeft", "YawRight", "PitchDown", "PitchUp" }; // same order as Drive
+    static_assert(std::size(driving) == kDriveCount);
     std::map<std::string, std::string> found;
+    SettingsWrapper settings = gameWrapper->GetSettings();
+    const auto keyboard = settings.GetAllPCBindings(), pads = settings.GetAllGamepadBindings();
     auto add = [&](const std::vector<std::pair<std::string, std::string>>& binds) {
+        std::string* drive = drive_[&binds == &pads];
+        std::fill(drive, drive + kDriveCount, "");
         for (auto [key, action] : binds) {
             if (const size_t at = key.find("TriggerAxis"); at != std::string::npos) key.resize(at + 7); // the same trigger, as a button
+            for (int a = 0; a < kDriveCount; ++a) if (action == driving[a] && drive[a].empty() && !key.empty() && key != "None") drive[a] = key;
             const int i = FindKey(key);
             if (i >= 0 && std::any_of(std::begin(actions), std::end(actions), [&](const char* a) { return action.rfind(a, 0) == 0; })) found.emplace(Keys()[i].name, action);
         }
     };
-    SettingsWrapper settings = gameWrapper->GetSettings();
-    add(settings.GetAllPCBindings());
-    add(settings.GetAllGamepadBindings());
+    add(keyboard);
+    add(pads);
     std::lock_guard<std::mutex> lock(uiMutex_);
     gameKeys_ = std::move(found);
+}
+
+// The stick pushed in a direction or, on keyboard, the keys that do it: "Z + D". Empty when they are unknown.
+std::string TitanTrainer::StickKeys(DashCoach::Dir d) const {
+    if (usingPad_) return Ui::StickToken(d);
+    float fwd = 0.0f, side = 0.0f;
+    DashCoach::DirVector(d, fwd, side);
+    std::string out;
+    for (const std::string& key : { fwd > 0 ? drive_[0][DriveForward] : fwd < 0 ? drive_[0][DriveBack] : std::string(), side > 0 ? drive_[0][DriveRight] : side < 0 ? drive_[0][DriveLeft] : std::string() }) {
+        if (key.empty()) continue;
+        if (FindKey(key) < 0 && KeyLabel(key, false) == key) return ""; // a mouse axis, a joystick...
+        out += (out.empty() ? "" : " + ") + Ui::KeyToken(key);
+    }
+    return out;
+}
+
+// How this player leans the car: the air roll key of that side, free air roll with the stick, or both when both are set.
+std::string TitanTrainer::LeanKeys(DashCoach::Dir side, bool brief) const {
+    const std::string* k = drive_[usingPad_];
+    std::string direct = k[side == DashCoach::Dir::L ? DriveRollLeft : DriveRollRight], free = k[DriveFreeRoll];
+    // A key that also does something in the lessons would interrupt them: name the other one when there is a choice.
+    auto taken = [this](const std::string& key) {
+        for (int a = static_cast<int>(Action::Lessons); a <= static_cast<int>(Action::Right); ++a) if (KeyOf(static_cast<Action>(a), usingPad_) == key) return true;
+        return false;
+    };
+    if (!direct.empty() && !free.empty()) {
+        if (taken(free)) free.clear();
+        else if (taken(direct)) direct.clear();
+    }
+    std::string out = Ui::KeyToken(direct);
+    if (!free.empty()) {
+        if (!out.empty()) out += brief ? " / " : std::string(" ") + Lang::Raw(Str::WordOr) + " ";
+        out += Ui::KeyToken(free);
+        if (!brief) { const std::string keys = StickKeys(side); out += " + " + (keys.empty() ? Tr(Str::WordStick, Lang::DirText(side)) : keys); }
+    }
+    return out.empty() && !brief ? Lang::Raw(Str::LeanNoKey) : out;
 }
 
 void TitanTrainer::RefreshBinds() {
@@ -392,16 +506,26 @@ void TitanTrainer::RefreshBinds() {
     bindPad_ = pad;
 }
 
-// The key that opens the menu works everywhere, so it cannot do anything else.
+// Game thread. R3 opens the menu, unless the player has another button for it or R3 already does something.
+void TitanTrainer::DefaultShortcut() {
+    const std::string key = "XboxTypeS_RightThumbStick";
+    RefreshBinds();
+    RefreshGameKeys();
+    bool used = !bindPad_.empty() || gameKeys_.count(key) || !cvarManager->getBindStringForKey(key).empty();
+    for (int a = 0; a < kActionCount; ++a) used |= KeyOf(static_cast<Action>(a), true) == key;
+    if (!used) ApplyBind(kMenuShortcut, key);
+}
+
+// The key that opens the menu works everywhere else, so it can only be shared with the actions of the menu itself.
 void TitanTrainer::OnBindKey(const std::string& key) {
     const int target = captureFor_;
     const std::string bound = cvarManager->getBindStringForKey(key);
     const bool opensMenu = bound.find("tt_menu") != std::string::npos;
     std::string used;
-    if (target != kMenuShortcut) { if (opensMenu) used = Lang::Raw(Str::BindTitle); }
+    if (target != kMenuShortcut) { if (opensMenu && !InMenu(target)) used = Lang::Raw(Str::BindTitle); }
     else {
         if (!bound.empty() && !opensMenu) used = bound;
-        for (int a = 0; a < kActionCount; ++a) if (KeyOf(static_cast<Action>(a), IsPadKey(key)) == key) used += (used.empty() ? "" : ", ") + ActionLabel(a);
+        for (int a = 0; a < kActionCount; ++a) if (!InMenu(a) && KeyOf(static_cast<Action>(a), IsPadKey(key)) == key) used += (used.empty() ? "" : ", ") + ActionLabel(a);
     }
     if (used.empty()) { ApplyBind(target, key); return; }
     std::lock_guard<std::mutex> lock(uiMutex_);
@@ -413,12 +537,12 @@ void TitanTrainer::OnBindKey(const std::string& key) {
 void TitanTrainer::ApplyBind(int target, const std::string& key) {
     const bool pad = IsPadKey(key);
     if (target == kMenuShortcut) {
-        for (int a = 0; a < kActionCount; ++a) if (KeyOf(static_cast<Action>(a), pad) == key) SetKey(a, pad, -1);
+        for (int a = 0; a < kActionCount; ++a) if (!InMenu(a) && KeyOf(static_cast<Action>(a), pad) == key) SetKey(a, pad, -1);
         RemoveBinds(pad);
         cvarManager->setBind(key, "tt_menu");
         cvarManager->executeCommand("writeconfig", false);
     } else {
-        if (cvarManager->getBindStringForKey(key).find("tt_menu") != std::string::npos) cvarManager->removeBind(key);
+        if (!InMenu(target) && cvarManager->getBindStringForKey(key).find("tt_menu") != std::string::npos) cvarManager->removeBind(key);
         SetKey(target, pad, FindKey(key));
     }
     { std::lock_guard<std::mutex> lock(uiMutex_); bindPending_.clear(); }
@@ -430,6 +554,39 @@ void TitanTrainer::RemoveBinds(bool pad) {
         if (IsPadKey(k.name) == pad && cvarManager->getBindStringForKey(k.name).find("tt_menu") != std::string::npos) cvarManager->removeBind(k.name);
     cvarManager->executeCommand("writeconfig", false);
     RefreshBinds();
+}
+
+// Render thread, holding uiMutex_.
+void TitanTrainer::StartCapture(int target, bool pad) {
+    captureFor_ = target;
+    captureFrame_ = ImGui::GetFrameCount();
+    captureSeen_ = Now();
+    capture_ = pad ? Capture::Pad : Capture::Keyboard;
+    bindPending_.clear();
+}
+
+// The menus keep their keys from the game, so only the shortcut and the lesson actions can clash with it.
+// Reads gameKeys_: on the game thread, or holding uiMutex_.
+std::string TitanTrainer::Conflict(int target, bool pad) const {
+    if (target > static_cast<int>(Action::Right)) return "";
+    const auto it = gameKeys_.find(target == kMenuShortcut ? (pad ? bindPad_ : bindKeyboard_) : KeyOf(static_cast<Action>(target), pad));
+    if (it == gameKeys_.end()) return "";
+    static const std::pair<const char*, Str> names[] = { { "Jump", Str::GameJump }, { "Throttle", Str::GameThrottle }, { "Handbrake", Str::GameSlide }, { "ToggleRoll", Str::GameFreeRoll }, { "Roll", Str::GameRoll },
+        { "Boost", Str::GameBoost }, { "ResetTraining", Str::GameReset }, { "ToggleMidGameMenu", Str::GamePause } };
+    for (const auto& [action, name] : names) if (it->second.rfind(action, 0) == 0) return Lang::Raw(name);
+    return Lang::Raw(Str::GameSteer);
+}
+
+// Game thread. Gives the action the first key that nothing uses.
+void TitanTrainer::FixConflict(int target, bool pad) {
+    static const std::vector<std::string> keyboard = { "Up", "Down", "Left", "Right", "F5", "F6", "F7", "F8", "PageUp", "PageDown", "Insert", "End", "K", "L", "J" };
+    static const std::vector<std::string> buttons = { "XboxTypeS_DPad_Up", "XboxTypeS_DPad_Down", "XboxTypeS_DPad_Left", "XboxTypeS_DPad_Right", "XboxTypeS_LeftThumbStick", "XboxTypeS_RightThumbStick",
+        "XboxTypeS_Y", "XboxTypeS_X", "XboxTypeS_B", "XboxTypeS_LeftShoulder", "XboxTypeS_RightShoulder" };
+    for (const std::string& key : pad ? buttons : keyboard) {
+        bool used = gameKeys_.count(key) || !cvarManager->getBindStringForKey(key).empty();
+        for (int a = static_cast<int>(Action::Lessons); a <= static_cast<int>(Action::Right); ++a) used |= KeyOf(static_cast<Action>(a), pad) == key;
+        if (!used) { ApplyBind(target, key); return; }
+    }
 }
 
 // In the BakkesMod settings (F2 > Plugins > TitanTrainer), so it uses BakkesMod's own widgets.
@@ -445,27 +602,32 @@ void TitanTrainer::DrawBindSettings() {
     int pendingFor;
     { std::lock_guard<std::mutex> lock(uiMutex_); gameKeys = gameKeys_; keyboard = bindKeyboard_; pad = bindPad_; pending = bindPending_; pendingFor = bindPendingFor_; usedBy = bindUsedBy_; }
 
+    const Ui::Painter icons{ ImGui::GetWindowDrawList(), ImGui::GetFrameHeight() / 27.0f, true };
     auto cell = [&](int target, bool isPad, const std::string& key) {
         const Capture kind = isPad ? Capture::Pad : Capture::Keyboard;
         const bool waiting = capture_ == kind && captureFor_ == target;
-        const std::string name = waiting ? "..." : !key.empty() ? KeyLabel(key, playStation_)
-                               : target == static_cast<int>(Action::Back) && !isPad ? Lang::Raw(Str::KeyEsc) : Lang::Raw(Str::BindNone);
+        const std::string shown = key.empty() && target == static_cast<int>(Action::Back) && !isPad ? "Escape" : key;
+        const std::string name = waiting ? "..." : shown.empty() ? Lang::Raw(Str::BindNone) : "";
         ImGui::PushID(isPad);
         ImGui::SameLine(isPad ? kPadX : kKeyX);
         // The menus keep their keys from the game, so only the shortcut and the lesson actions can clash with it.
         const auto game = target <= static_cast<int>(Action::Right) ? gameKeys.find(key) : gameKeys.end();
         const bool shared = game != gameKeys.end();
         if (shared) ImGui::PushStyleColor(ImGuiCol_Text, yellow);
-        const bool clicked = ImGui::Button((name + (shared ? " (!)" : "") + "##key").c_str(), ImVec2(kCellW, 0));
+        const bool clicked = ImGui::Button((name + "##key").c_str(), ImVec2(kCellW, 0));
+        if (name.empty()) {
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            const std::string text = Ui::KeyToken(shown) + (shared ? " (!)" : "");
+            const ImVec2 m = Ui::Rich(icons, a, text, 15, 0, playStation_, 0, false);
+            Ui::Rich(icons, ImVec2((a.x + b.x - m.x) / 2, (a.y + b.y - m.y) / 2), text, 15, ImGui::GetColorU32(ImGuiCol_Text), playStation_);
+        }
         if (shared) {
             ImGui::PopStyleColor();
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", Tr(Str::BindDrives, ActionLabel(target), name, game->second).c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", Tr(Str::BindDrives, ActionLabel(target), KeyLabel(key, playStation_), game->second).c_str());
         }
         if (clicked) {
-            captureFor_ = target;
-            capture_ = kind;
             std::lock_guard<std::mutex> lock(uiMutex_);
-            bindPending_.clear();
+            StartCapture(target, isPad);
         }
         if (!key.empty()) {
             ImGui::SameLine();
@@ -495,7 +657,10 @@ void TitanTrainer::DrawBindSettings() {
         if (ImGui::Button(Lang::Raw(Str::BindCancel))) capture_ = Capture::None;
     } else if (!pending.empty()) {
         ImGui::AlignTextToFramePadding();
-        ImGui::TextColored(yellow, "%s", Tr(Str::BindUsed, KeyLabel(pending, playStation_), usedBy).c_str());
+        const std::string text = Tr(Str::BindUsed, Ui::KeyToken(pending), usedBy);
+        const ImVec2 at = ImGui::GetCursorScreenPos(), m = Ui::Rich(icons, at, text, 15, 0, playStation_, 0, false);
+        Ui::Rich(icons, ImVec2(at.x, at.y + (ImGui::GetFrameHeight() - m.y) / 2), text, 15, ImGui::GetColorU32(yellow), playStation_);
+        ImGui::Dummy(ImVec2(m.x, ImGui::GetFrameHeight()));
         ImGui::SameLine();
         if (ImGui::Button(Lang::Raw(Str::BindReplace))) run([this, pendingFor, pending] { ApplyBind(pendingFor, pending); });
         ImGui::SameLine();
@@ -513,9 +678,18 @@ void TitanTrainer::DrawBindSettings() {
     heading(Str::BindLesson);
     rows(Action::Lessons, Action::Right);
     heading(Str::BindMenu);
-    rows(Action::NavUp, Action::Back);
+    rows(Action::NavUp, Action::Warnings);
+    heading(Str::LookButton);
+    rows(Action::Hide, Action::Bigger);
     ImGui::Spacing();
 
+    ReadCapturedKey();
+}
+
+// Render thread: the next key pressed is the one for captureFor_.
+void TitanTrainer::ReadCapturedKey() {
+    auto run = [this](std::function<void()> fn) { gameWrapper->Execute([fn = std::move(fn)](GameWrapper*) { fn(); }); };
+    if (ImGui::GetFrameCount() <= captureFrame_) return; // the key that chose the line
     if (capture_ == Capture::Keyboard) {
         if (ImGui::IsKeyPressed(VK_ESCAPE, false)) { capture_ = Capture::None; return; }
         for (const auto& k : Keys()) {

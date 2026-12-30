@@ -23,5 +23,6 @@ New-Zip "$Root\dist\TitanTrainer-v$Version-windows-x64.zip"
 New-Item -ItemType Directory -Force "$Stage\plugin", "$Stage\drills" | Out-Null
 Get-ChildItem "$Root\plugin" -Exclude "build", "*.user" | Copy-Item -Destination "$Stage\plugin" -Recurse
 Copy-Item "$Root\drills\*.json" "$Stage\drills\"
+Copy-Item "$Root\drills\previews" "$Stage\drills\previews" -Recurse # built into the plugin too
 Copy-Item "$Root\TitanTrainer.sln", "$Root\README.md", "$Root\LICENSE" $Stage
 New-Zip "$Root\dist\TitanTrainer-v$Version-source.zip"

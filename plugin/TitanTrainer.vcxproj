@@ -56,6 +56,7 @@
     <ClCompile Include="GhostLook.cpp" />
     <ClCompile Include="HudContent.cpp" />
     <ClCompile Include="Input.cpp" />
+    <ClCompile Include="Preview.cpp" />
     <ClCompile Include="TitanTrainer.cpp" />
     <ClCompile Include="TitanTrainerGUI.cpp" />
     <ClCompile Include="imgui\imgui.cpp" />
@@ -73,9 +74,12 @@
     <ClInclude Include="GhostLook.h" />
     <ClInclude Include="Lang.h" />
     <ClInclude Include="LangStrings.inc" />
+    <ClInclude Include="Look.h" />
     <ClInclude Include="Reflect.h" />
     <ClInclude Include="TitanTrainer.h" />
     <ClInclude Include="UiTheme.h" />
+    <ClInclude Include="KeyIcons.h" />
+    <ClInclude Include="Preview.h" />
     <ClInclude Include="version.h" />
     <ClInclude Include="imgui\imconfig.h" />
     <ClInclude Include="imgui\imgui.h" />
@@ -95,6 +99,7 @@
     <None Include="..\drills\04_keep_rocking.json" />
     <None Include="..\drills\05_supersonic.json" />
     <None Include="..\drills\06_endless.json" />
+    <None Include="..\drills\07_turn.json" />
     <None Include="..\drills\titan_1_acceleration.json" />
     <None Include="..\drills\titan_2_supersonic.json" />
     <None Include="..\drills\titan_3_turn.json" />
