@@ -51,7 +51,7 @@ By hand: download `TitanTrainer-vX.Y.Z-windows-x64.zip` from [Releases](https://
 See [docs/INSTALL.md](docs/INSTALL.md) for full details and troubleshooting.
 
 ### 3. Play
-In the main menu, click **TITAN TRAINER** under the list, or press `L1` / `LB`: Free Play opens with the lessons. Anywhere else, press `F2` > **Plugins** > **TitanTrainer** > **Open TitanTrainer**. Then pick a lesson and click **Practice** or **Guided demo**. On the same page, **Choose** sets the key and the controller button that open the menu directly.
+In the main menu, click **TITAN TRAINER** under the list, or press `L1` / `LB`: Free Play opens with the lessons. Anywhere else, press `F2` > **Plugins** > **TitanTrainer** > **Open TitanTrainer**. Then pick a lesson and click **Practice** or **Guided demo**. On the same page, you can change **every key and controller button** of the plugin, and choose the ones that open the menu directly. The tables below show the defaults.
 
 In the menu and the lesson list:
 
@@ -70,9 +70,9 @@ During a lesson:
 | Left | Restart | Slower |
 | Right | Skip the step | Faster |
 
-Every other button stays free for driving. In a demo, make the move shown on the yellow card to go on. In practice, hold accelerate to start.
+If you drive with the arrow keys, give these actions other keys in `F2`. Every other button stays free for driving. In a demo, make the move shown on the yellow card to go on. In practice, hold accelerate to start.
 
-Console commands: `tt_start [n]`, `tt_stop`, `tt_restart`, `tt_next`, `tt_prev`, `tt_demo`, `tt_practice`, `tt_continue`, `tt_slower`, `tt_faster`, `tt_mirror`, `tt_menu`, `tt_reload`. Settings: `tt_speed`, `tt_autospeed`, `tt_ghost`, `tt_inputs`, `tt_language`, `tt_buttons`, `tt_menubutton`.
+Console commands: `tt_start [n]`, `tt_stop`, `tt_restart`, `tt_next`, `tt_prev`, `tt_demo`, `tt_practice`, `tt_continue`, `tt_slower`, `tt_faster`, `tt_mirror`, `tt_menu`, `tt_reload`. Settings: `tt_speed`, `tt_autospeed`, `tt_ghost`, `tt_inputs`, `tt_language`, `tt_buttons`, `tt_menubutton`. Keys: `tt_key_*` (keyboard and mouse) and `tt_pad_*` (controller), with `lessons`, `switch`, `left`, `right`, `menu_up`, `menu_down`, `menu_left`, `menu_right`, `menu_select`, `menu_close` or `home`, for example `tt_key_lessons PageUp`; `none` removes the key.
 
 ---
 

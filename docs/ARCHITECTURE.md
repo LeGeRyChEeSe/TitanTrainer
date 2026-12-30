@@ -14,7 +14,7 @@
 | `DrillData.h` | Loads and mirrors drills (schema v2). |
 | `TitanTrainer.cpp` | Lesson flow: Demo, Ready, Attempt, Result. |
 | `HudContent.cpp` | Game thread: `UpdateHud()` decides what the HUD says and fills `HudState`. |
-| `Input.cpp` | Controller navigation in the menu, and the shortcut that opens it. |
+| `Input.cpp` | Menu navigation with a controller, and the keys and buttons the player can change. |
 | `GhostLook.cpp` | Gives the demo car its glass look, through Unreal's reflection data. Leaves the car opaque if the layout is not the expected one. |
 | `GameMenu.cpp` | The game's own menus: is the main menu in front, keep the controller away from it, read its stick and cursor. |
 | `CarPhoto.cpp` | The lean icon: two copies of the screen, with and without the car, give its cut-out; it is then drawn with flat colours and thick lines, and saved in `data/TitanTrainer/car.bin`. |

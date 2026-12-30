@@ -4,7 +4,7 @@
 - **Summary:** Learn the ground dash chains the Titan bot uses to go supersonic without boost, with step-by-step lessons in Free Play.
 - **Website:** https://legerycheese.github.io/TitanTrainer/
 - **Source code:** https://github.com/LeGeRyChEeSe/TitanTrainer
-- **Files:** `TitanTrainer-v1.0.0-windows-x64.zip` (plugin), `TitanTrainer-v1.0.0-source.zip` (source)
+- **Files:** `TitanTrainer-v1.1.0-windows-x64.zip` (plugin), `TitanTrainer-v1.1.0-source.zip` (source)
 
 ## Description
 
@@ -20,7 +20,7 @@ Titan, the bot that beats pros, never stops dashing on the ground. TitanTrainer 
 - **Slow motion** that speeds up as you succeed.
 - **A see-through demo car** that shows the run beside you.
 - **4 real Titan sequences** taken from its replays, up to 31 dashes.
-- Controller, keyboard or mouse, in 6 languages.
+- Controller, keyboard or mouse, with keys you can change, in 6 languages.
 
 ### How to start
 

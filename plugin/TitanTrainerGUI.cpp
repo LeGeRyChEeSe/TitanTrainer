@@ -137,31 +137,59 @@ void Arrow(const Painter& p, ImVec2 c, Dir d, bool pad) {
     p.box(ImVec2(c.x - w, c.y - w), ImVec2(c.x + w, c.y + w), d == Dir::None ? kText : kDim, 0);
 }
 
-// "Navigate / select / close" with the buttons of whatever the player is holding.
-void NavHints(const Painter& p, float x, float cy, bool pad, bool playStation, const std::string& select) {
+// A key or button as it looks on the player's keyboard or controller. Returns its width; only measures without draw.
+float KeyCap(const Painter& p, float x, float cy, const std::string& key, bool playStation, bool draw = true) {
+    static const std::pair<const char*, Dir> arrows[] = { { "Up", Dir::F }, { "Down", Dir::B }, { "Left", Dir::L }, { "Right", Dir::R } };
     const float s = p.s, r = 12 * s;
-    auto label = [&](const std::string& t) { p.text(ImVec2(x, cy - p.measure(t, 16).y / 2), t, 16, kMuted); x += p.measure(t, 16).x + 24 * s; };
-    auto key = [&](const std::string& t) {
-        const float w = std::max(2 * r, p.measure(t, 15).x + 14 * s);
-        p.box(ImVec2(x, cy - r), ImVec2(x + w, cy + r), kSurfaceHi, 6);
-        p.textMid(ImVec2(x + w / 2, cy), t, 15, kText);
-        x += w + 8 * s;
-    };
-    auto face = [&](bool cross) {
-        const ImVec2 c(x + r, cy);
+    const ImVec2 c(x + r, cy);
+    for (const auto& [name, d] : arrows) {
+        const bool pad = key == std::string("XboxTypeS_DPad_") + name;
+        if (!pad && key != name) continue;
+        if (draw) Arrow(p, c, d, pad);
+        return 2 * r;
+    }
+    if (const bool cross = key == "XboxTypeS_A"; cross || key == "XboxTypeS_B") {
+        if (!draw) return 2 * r;
         p.dl->AddCircleFilled(c, r, kSurfaceHi, 24);
         if (!playStation) p.textMid(c, cross ? "A" : "B", 16, cross ? kGo : kBad);
         else if (cross) for (float d : { -1.0f, 1.0f }) p.dl->AddLine(ImVec2(c.x - 5 * s, c.y - 5 * s * d), ImVec2(c.x + 5 * s, c.y + 5 * s * d), kAccent, 2.4f * s);
         else p.dl->AddCircle(c, 5.5f * s, kBad, 20, 2.4f * s);
-        x += 2 * r + 8 * s;
-    };
-    if (pad) { Arrow(p, ImVec2(x + r, cy), Dir::None, true); x += 2 * r + 5 * s; }
-    else for (Dir d : { Dir::F, Dir::B }) { Arrow(p, ImVec2(x + r, cy), d, false); x += 2 * r + 5 * s; }
-    x += 3 * s;
-    label(Tr(Str::KeyNavigate));
-    pad ? face(true) : key(Tr(Str::KeyEnter));
-    label(select);
-    pad ? face(false) : key(Tr(Str::KeyEsc));
+        return 2 * r;
+    }
+    const std::string t = KeyLabel(key, playStation);
+    const float w = std::max(2 * r, p.measure(t, 15).x + 14 * s);
+    if (draw) {
+        p.box(ImVec2(x, cy - r), ImVec2(x + w, cy + r), kSurfaceHi, 6);
+        p.textMid(ImVec2(x + w / 2, cy), t, 15, kText);
+    }
+    return w;
+}
+
+// The menu's keys on what the player is holding, empty for none.
+struct NavKeys { std::string up, down, left, right, accept, back; bool pad, playStation; };
+
+// "Navigate / select / close"
+void NavHints(const Painter& p, float x, float cy, const NavKeys& k, const std::string& select) {
+    const float s = p.s;
+    auto label = [&](const std::string& t) { x += 3 * s; p.text(ImVec2(x, cy - p.measure(t, 16).y / 2), t, 16, kMuted); x += p.measure(t, 16).x + 24 * s; };
+    auto cap = [&](const std::string& key) { x += KeyCap(p, x, cy, key, k.playStation) + 5 * s; };
+    if (k.up == "XboxTypeS_DPad_Up" && k.down == "XboxTypeS_DPad_Down" && k.left == "XboxTypeS_DPad_Left" && k.right == "XboxTypeS_DPad_Right") {
+        Arrow(p, ImVec2(x + 12 * s, cy), Dir::None, true);
+        x += 29 * s;
+        label(Tr(Str::KeyNavigate));
+    } else if (!k.up.empty() || !k.down.empty()) {
+        for (const auto* key : { &k.up, &k.down }) if (!key->empty()) cap(*key);
+        label(Tr(Str::KeyNavigate));
+    }
+    if (!k.accept.empty()) { cap(k.accept); label(select); }
+    if (!k.back.empty()) cap(k.back);
+    else if (!k.pad) { // Escape always closes
+        const std::string t = Tr(Str::KeyEsc);
+        const float w = p.measure(t, 15).x + 14 * s;
+        p.box(ImVec2(x, cy - 12 * s), ImVec2(x + w, cy + 12 * s), kSurfaceHi, 6);
+        p.textMid(ImVec2(x + w / 2, cy), t, 15, kText);
+        x += w + 5 * s;
+    } else return;
     label(Tr(Str::KeyClose));
 }
 
@@ -211,6 +239,7 @@ bool TitanTrainer::ShouldBlockInput() {
     else if (held) {
         bool down = false;
         for (int vk : { VK_ESCAPE, VK_RETURN, VK_SPACE, VK_LBUTTON }) down |= (GetAsyncKeyState(vk) & 0x8000) != 0;
+        down |= UiCloseKeyDown();
         if (!down) held = false;
     }
     return held;
@@ -242,9 +271,10 @@ void TitanTrainer::Render() {
         hud = hud_;
         uiScale_ = std::clamp(ImGui::GetIO().DisplaySize.y / 1080.0f, 0.7f, 2.2f);
         if (UiOpen()) { // the keyboard comes through ImGui; Escape is handled by BakkesMod, which closes the window
-            const std::pair<ImGuiKey, Nav> keys[] = { { ImGuiKey_UpArrow, Nav::Up }, { ImGuiKey_DownArrow, Nav::Down }, { ImGuiKey_LeftArrow, Nav::Left },
-                                                      { ImGuiKey_RightArrow, Nav::Right }, { ImGuiKey_Enter, Nav::Accept }, { ImGuiKey_Space, Nav::Accept } };
-            for (const auto& [k, n] : keys) if (ImGui::IsKeyPressed(ImGui::GetKeyIndex(k), n != Nav::Accept)) { usingPad_ = false; PushNav(n); }
+            for (Nav n : { Nav::Up, Nav::Down, Nav::Left, Nav::Right, Nav::Accept, Nav::Back }) {
+                const auto a = static_cast<Action>(static_cast<int>(Action::NavUp) + static_cast<int>(n));
+                if (UiKeyPressed(a, n < Nav::Accept)) { usingPad_ = false; PushNav(n); }
+            }
             const ImVec2 m = ImGui::GetIO().MouseDelta;
             if (m.x != 0.0f || m.y != 0.0f) usingPad_ = false;
             if (MenuKeyReleased()) menuVisible_ = listOpen_ = false;
@@ -299,7 +329,7 @@ void TitanTrainer::DrawHomeButton() {
     p.dl->AddConvexPolyFilled(edge, 4, kAccent);
     const std::string name = "TITAN TRAINER";
     p.text(ImVec2(x0 + 24 * s, cy - p.measure(name, 23).y / 2), name, 23, hot ? kInk : kText);
-    if (pad) p.chip(x1 - 18 * s, cy, KeyLabel(kHomeKey), kSurfaceHi, kText, true);
+    if (const std::string key = KeyOf(Action::Home, pad); !key.empty()) p.chip(x1 - 18 * s, cy, KeyLabel(key, playStation_), kSurfaceHi, kText, true);
 }
 
 // ---------------------------------------------------------------------------
@@ -425,28 +455,30 @@ void TitanTrainer::DrawHud(const HudState& h) {
         }
     }
 
-    // --- D-pad help
-    struct Hint { Dir d; std::string t; };
-    std::vector<Hint> hints{ { Dir::F, Tr(Str::KeyLessons) } };
-    if (!h.lesson) hints.push_back({ Dir::L, Tr(Str::KeyRestart) });
-    else if (demo) { hints.push_back({ Dir::B, Tr(Str::Practice) }); hints.push_back({ Dir::L, Tr(Str::KeyRestart) }); hints.push_back({ Dir::R, Tr(Str::KeySkip) }); }
-    else { hints.push_back({ Dir::B, Tr(Str::KeyDemo) }); hints.push_back({ Dir::L, Tr(Str::KeySlower) }); hints.push_back({ Dir::R, Tr(Str::KeyFaster) }); }
-    float total = 28 * s;
-    for (const auto& k : hints) total += p.measure(k.t, 16).x + 52 * s;
-    total -= 18 * s;
+    // --- Keys of the lesson; an action without a key is left out
+    struct Hint { std::string key, t; };
+    std::vector<Hint> hints;
+    auto hint = [&](Action a, Str t) { if (const std::string key = KeyOf(a, usingPad_); !key.empty()) hints.push_back({ key, Tr(t) }); };
+    hint(Action::Lessons, Str::KeyLessons);
+    if (h.lesson) hint(Action::Switch, demo ? Str::Practice : Str::KeyDemo);
+    hint(Action::Left, demo || !h.lesson ? Str::KeyRestart : Str::KeySlower);
+    if (h.lesson) hint(Action::Right, demo ? Str::KeySkip : Str::KeyFaster);
+    if (hints.empty()) return;
+    float total = 10 * s;
+    for (const auto& k : hints) total += KeyCap(p, 0, 0, k.key, playStation_, false) + p.measure(k.t, 16).x + 28 * s;
     float kx = mid - total / 2;
     const float ky = scr.y - 34 * s;
     p.box(ImVec2(kx, ky - 19 * s), ImVec2(kx + total, ky + 19 * s), kBg, 19);
     kx += 14 * s;
     for (const auto& k : hints) {
-        Arrow(p, ImVec2(kx + 12 * s, ky), k.d, usingPad_);
+        kx += KeyCap(p, kx, ky, k.key, playStation_) + 8 * s;
         const ImVec2 m = p.measure(k.t, 16);
-        p.text(ImVec2(kx + 32 * s, ky - m.y / 2), k.t, 16, kText);
-        kx += m.x + 52 * s;
+        p.text(ImVec2(kx, ky - m.y / 2), k.t, 16, kText);
+        kx += m.x + 20 * s;
     }
 }
 
-// Quick lesson list, opened with D-pad up during a lesson. Works with the controller, the keyboard and the mouse.
+// Quick lesson list, opened during a lesson (Action::Lessons). Works with the controller, the keyboard and the mouse.
 void TitanTrainer::DrawLessonPicker(Actions& todo) {
     const ImVec2 scr = ImGui::GetIO().DisplaySize;
     const float s = uiScale_, row = 50 * s, w = 640 * s;
@@ -499,7 +531,8 @@ void TitanTrainer::DrawLessonPicker(Actions& todo) {
             const ImVec2 m = p.measure(b, 15);
             p.text(ImVec2(x + w - 30 * s - m.x, cy - m.y / 2), b, 15, kGo);
         }
-        NavHints(p, x + 28 * s, y + hh - 32 * s, usingPad_, playStation_, Tr(Str::KeyStart));
+        NavHints(p, x + 28 * s, y + hh - 32 * s, { KeyOf(Action::NavUp, usingPad_), KeyOf(Action::NavDown, usingPad_), KeyOf(Action::NavLeft, usingPad_), KeyOf(Action::NavRight, usingPad_),
+                      KeyOf(Action::Accept, usingPad_), KeyOf(Action::Back, usingPad_), usingPad_, playStation_ }, Tr(Str::KeyStart));
     }
     ImGui::End();
     ImGui::PopStyleVar(2);
@@ -619,7 +652,8 @@ void TitanTrainer::DrawMenu(Actions& todo) {
         p.dl->AddLine(ImVec2(o.x, o.y + 90 * s), ImVec2(o.x + size.x, o.y + 90 * s), kLine);
         p.dl->AddLine(ImVec2(o.x + listW, o.y + 90 * s), ImVec2(o.x + listW, o.y + size.y - 48 * s), kLine);
         p.dl->AddLine(ImVec2(o.x, o.y + size.y - 48 * s), ImVec2(o.x + size.x, o.y + size.y - 48 * s), kLine);
-        NavHints(p, o.x + 28 * s, o.y + size.y - 24 * s, usingPad_, playStation_, Tr(Str::KeySelect));
+        NavHints(p, o.x + 28 * s, o.y + size.y - 24 * s, { KeyOf(Action::NavUp, usingPad_), KeyOf(Action::NavDown, usingPad_), KeyOf(Action::NavLeft, usingPad_), KeyOf(Action::NavRight, usingPad_),
+                      KeyOf(Action::Accept, usingPad_), KeyOf(Action::Back, usingPad_), usingPad_, playStation_ }, Tr(Str::KeySelect));
 
         // Lessons
         ImGui::SetCursorScreenPos(ImVec2(o.x + 14 * s, o.y + 102 * s));

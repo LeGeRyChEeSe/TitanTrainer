@@ -48,6 +48,8 @@ void TitanTrainer::onLoad() {
     LoadProgress();
     LoadDrills();
     RegisterCommands();
+    RegisterKeys();
+    RestoreSettings();
     RefreshBinds();
     RequestFonts();
 
@@ -134,6 +136,18 @@ void TitanTrainer::RegisterCommands() {
         LoadDrills();
         cvarManager->log("TitanTrainer: " + loadReport_);
     });
+}
+
+// BakkesMod reads its config file when the game starts, but not when a plugin is loaded or updated later: without
+// this, the settings would go back to the defaults, and the next save would make that permanent.
+void TitanTrainer::RestoreSettings() {
+    std::ifstream in(gameWrapper->GetBakkesModPath() / "cfg" / "config.cfg");
+    for (std::string line; std::getline(in, line);) { // tt_name "value" //description
+        if (line.rfind("tt_", 0) != 0) continue;
+        const size_t space = line.find(' '), open = line.find('"'), close = open == std::string::npos ? open : line.find('"', open + 1);
+        if (close == std::string::npos || space > open) continue;
+        if (CVarWrapper c = cvarManager->getCvar(line.substr(0, space)); !c.IsNull()) c.setValue(line.substr(open + 1, close - open - 1));
+    }
 }
 
 void TitanTrainer::SetLanguage(const std::string& code) {
@@ -406,23 +420,14 @@ void TitanTrainer::TryDemoAction(const ControllerInput& in, bool jumpEdge) {
     }
 }
 
+// Presses noted by OnKey (Input.cpp).
 void TitanTrainer::PollButtons() {
-    auto poll = [this](Button& b) {
-        if (b.padId < 0) {
-            b.padId = gameWrapper->GetFNameIndexByString(b.pad);
-            b.keyId = gameWrapper->GetFNameIndexByString(b.key);
-        }
-        const bool d = gameWrapper->IsKeyPressed(b.padId) || gameWrapper->IsKeyPressed(b.keyId);
-        b.pressed = d && !b.down && !UiOpen();
-        b.down = d;
-    };
-    poll(up_); poll(down_); poll(left_); poll(right_);
-
-    // Only the D-Pad / arrows are used: every other button must stay free for driving.
-    if (up_.pressed) { TakeNav(); menuKeyArmed_ = false; listCursor_ = selected_; listOpen_ = true; }
-    else if (down_.pressed) { phase_ == Phase::Demo ? StartPractice() : StartDemo(); }
-    else if (left_.pressed) { phase_ == Phase::Demo ? StartDemo() : ChangeSpeed(-0.10f); }
-    else if (right_.pressed) { phase_ == Phase::Demo ? DemoContinue() : ChangeSpeed(0.10f); }
+    bool hit[4];
+    for (int i = 0; i < 4; ++i) { hit[i] = lessonHit_[i] && !UiOpen(); lessonHit_[i] = false; }
+    if (hit[0]) { TakeNav(); menuKeyArmed_ = false; listCursor_ = selected_; listOpen_ = true; }
+    else if (hit[1]) { phase_ == Phase::Demo ? StartPractice() : StartDemo(); }
+    else if (hit[2]) { phase_ == Phase::Demo ? StartDemo() : ChangeSpeed(-0.10f); }
+    else if (hit[3]) { phase_ == Phase::Demo ? DemoContinue() : ChangeSpeed(0.10f); }
 }
 
 void TitanTrainer::AdvanceDemo(float dt) {
@@ -471,6 +476,8 @@ void TitanTrainer::OnVehicleInput(CarWrapper car, ControllerInput& input) {
         ReadStick(input.DodgeStrafe, input.DodgeForward);
         input = ControllerInput{};
         holdButtons_ = true;
+        holdThrottle_ = false; // only for a trigger that closes the menu: the others may already be driving again
+        for (Action a : { Action::Accept, Action::Back }) holdThrottle_ |= KeyOf(a, true).find("Trigger") != std::string::npos;
         // BakkesMod shortcuts on the D-pad ("ballontop", "rebound_shoot"...) and the reset button cannot be blocked,
         // so the ball and the car are held in place instead. During a lesson the car is already placed by the lesson.
         if (ServerWrapper game = gameWrapper->GetCurrentGameState(); !game.IsNull()) Hold(heldBall_, ActorWrapper(game.GetBall().memory_address));
@@ -485,6 +492,10 @@ void TitanTrainer::OnVehicleInput(CarWrapper car, ControllerInput& input) {
         if (holdButtons_) { // the button that closed the menu must not make the car jump
             holdButtons_ = input.Jump || input.Handbrake || input.ActivateBoost;
             input.Jump = input.Jumped = input.Handbrake = input.ActivateBoost = input.HoldingBoost = 0;
+        }
+        if (holdThrottle_) {
+            holdThrottle_ = std::fabs(input.Throttle) > 0.05f;
+            input.Throttle = 0.0f;
         }
     }
     if (running_) OnPhysicsTick(car, input);
@@ -661,10 +672,37 @@ CarWrapper TitanTrainer::FindCar(uintptr_t address) {
 }
 
 void TitanTrainer::RemoveGhost() {
+    // Spawned, but the lesson ended before the next frame: without this, the car and its bot would stay on the field.
+    if (ghostPending_)
+        if (ServerWrapper server = gameWrapper->GetCurrentGameState(); !server.IsNull()) {
+            ghost_ = SpawnedCar(server);
+            RemoveSpawnedBot(server);
+        }
     CarWrapper ghost = FindCar(ghost_);
     ghost_ = 0;
     ghostPending_ = false;
     if (!ghost.IsNull()) ghost.Destroy();
+}
+
+// The car that was not there before SpawnCar, 0 if there is none.
+uintptr_t TitanTrainer::SpawnedCar(ServerWrapper server) {
+    CarWrapper me = gameWrapper->GetLocalCar(); // a reset gives the player a new car
+    auto cars = server.GetCars();
+    for (int i = 0; i < cars.Count(); ++i) {
+        CarWrapper c = cars.Get(i);
+        if (c.IsNull() || (!me.IsNull() && c.memory_address == me.memory_address)) continue;
+        if (std::find(carsBeforeGhost_.begin(), carsBeforeGhost_.end(), c.memory_address) == carsBeforeGhost_.end()) return c.memory_address;
+    }
+    return 0;
+}
+
+void TitanTrainer::RemoveSpawnedBot(ServerWrapper server) {
+    auto pris = server.GetPRIs();
+    for (int i = pris.Count() - 1; i >= 0; --i) {
+        PriWrapper p = pris.Get(i);
+        if (p.IsNull() || std::find(prisBeforeGhost_.begin(), prisBeforeGhost_.end(), p.memory_address) != prisBeforeGhost_.end()) continue;
+        if (ActorWrapper bot = p.GetOwner(); !bot.IsNull()) server.RemovePlayer(ControllerWrapper(bot.memory_address));
+    }
 }
 
 // Creates and removes the demo car.
@@ -681,10 +719,7 @@ void TitanTrainer::ManageGhost() {
         auto cars = server.GetCars();
         if (ghostPending_) { // spawned last frame: it is the car that was not there before
             ghostPending_ = false;
-            for (int i = 0; i < cars.Count() && !ghost_; ++i) {
-                CarWrapper c = cars.Get(i);
-                if (!c.IsNull() && std::find(carsBeforeGhost_.begin(), carsBeforeGhost_.end(), c.memory_address) == carsBeforeGhost_.end()) ghost_ = c.memory_address;
-            }
+            ghost_ = SpawnedCar(server);
             if (!ghost_) return;
             ghost = FindCar(ghost_);
             // Borrow the player's profile just long enough to copy the look of their car. Detached at once,
@@ -695,12 +730,7 @@ void TitanTrainer::ManageGhost() {
             ghost.SetPRI(PriWrapper(0));
             me.GetPRI().SetCar(me);
             // SpawnCar also created a bot to drive it. Left in the game, it would get a car of its own at every reset.
-            auto pris = server.GetPRIs();
-            for (int i = pris.Count() - 1; i >= 0; --i) {
-                PriWrapper p = pris.Get(i);
-                if (p.IsNull() || std::find(prisBeforeGhost_.begin(), prisBeforeGhost_.end(), p.memory_address) != prisBeforeGhost_.end()) continue;
-                if (ActorWrapper bot = p.GetOwner(); !bot.IsNull()) server.RemovePlayer(ControllerWrapper(bot.memory_address));
-            }
+            RemoveSpawnedBot(server);
             nextGhostLook_ = 0.0;
         } else {
             if (NowSec() < nextGhostTry_) return;

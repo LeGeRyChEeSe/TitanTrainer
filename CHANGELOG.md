@@ -5,6 +5,17 @@ All notable changes to **TitanTrainer** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-30
+
+### Added
+- Every key and controller button of the plugin can be changed or removed, in F2 > Plugins > TitanTrainer: the lesson controls, the menu navigation and the main menu button. The help on screen shows your own keys. Also as `tt_key_*` and `tt_pad_*` in the console.
+- Keys that Rocket League also drives, resets or pauses with are shown in yellow with a (!), since a lesson action on them would do both.
+- More keys to choose from: arrow keys, Enter, Backspace and punctuation.
+
+### Fixed
+- Leaving practice right as the demo car appeared could leave that car on the field.
+- Updating or reloading the plugin while the game is running no longer puts its settings back to the defaults.
+
 ## [1.0.0] - 2026-12-28
 
 First public release.

@@ -28,8 +28,12 @@ enum class Phase {
 };
 
 
-// Controller button of the main menu entry (L1 / LB): the game does not use it on that screen.
-constexpr const char* kHomeKey = "XboxTypeS_LeftShoulder";
+// Everything the player can put on another key or button (Input.cpp: kActions, same order).
+enum class Action { Lessons, Switch, Left, Right, NavUp, NavDown, NavLeft, NavRight, Accept, Back, Home, Count };
+constexpr int kActionCount = static_cast<int>(Action::Count);
+
+// Name of a key or button for the player, on their own controller.
+std::string KeyLabel(const std::string& key, bool playStation);
 
 // Translated name and description of a drill (its JSON text when it is not a built-in one).
 std::string LessonName(const TitanTrainerData::Drill& d);
@@ -87,6 +91,7 @@ public:
 private:
     // Session control
     void RegisterCommands();
+    void RestoreSettings();
     void LoadDrills();
     void Start(int index);
     void Stop(const std::string& why = "");
@@ -117,10 +122,10 @@ private:
     bool UiOpen() const { return menuVisible_ || listOpen_; }
     void OnKey(void* params);
     bool MenuKeyReleased();
+    bool UiCloseKeyDown() const;
     void UpdateNav();
     void PushNav(Nav n);
     void DetectPad();
-    std::string KeyLabel(const std::string& key) const;
     std::vector<Nav> TakeNav();
     void ReadStick(float x, float y);
     void OpenFreeplay(int then = kThenMenu);
@@ -131,11 +136,18 @@ private:
     void DrawHomeButton();
     bool MouseOnHomeButton() const;
 
-    // Shortcut that opens the menu (Input.cpp)
+    // Keys and buttons (Input.cpp). The one that opens the menu is a BakkesMod bind, the others are cvars.
+    static constexpr int kMenuShortcut = -1; // instead of an Action
+    void RegisterKeys();
+    std::string KeyOf(Action a, bool pad) const;
+    bool UiKeyPressed(Action a, bool repeat) const;
+    void SetKey(int action, bool pad, int key);
+    void ResetKeys();
     void OnBindKey(const std::string& key);
-    void ApplyBind(const std::string& key);
+    void ApplyBind(int target, const std::string& key);
     void RemoveBinds(bool pad);
     void RefreshBinds();
+    void RefreshGameKeys();
     void DrawBindSettings();
     void AdvanceDemo(float dt);
     float DemoRate() const { return Current().isLesson() ? demoSpeed_ : 0.5f; }
@@ -153,6 +165,8 @@ private:
     void ManageGhost();
     void PoseGhost();
     void RemoveGhost();
+    uintptr_t SpawnedCar(ServerWrapper server);
+    void RemoveSpawnedBot(ServerWrapper server);
     CarWrapper FindCar(uintptr_t address);
 
     // Picture of the player's car for the lean icon (CarPhoto.h): once per Free Play session and per car body,
@@ -274,22 +288,23 @@ private:
     bool gamePad_ = false;                    // the game's own flag, to notice when it changes
     uintptr_t lastController_ = 0;
     double nextPadCheck_ = 0.0;
-    bool padHeld_[4] = {};                    // D-pad, same order as Nav
+    bool padHeld_[4] = {};                    // menu directions held, same order as Nav
     int stickNav_ = -1, navDir_ = -1;         // Nav held on the left stick / being repeated, -1 for none
     bool stickArmed_ = false;                 // the stick was centred since the menu opened
     double navRepeatAt_ = 0.0;
     std::atomic<bool> menuKeyArmed_{ false };
+    bool holdThrottle_ = false;               // the same for the triggers
     bool holdButtons_ = false;                // after closing: ignore buttons until they are released
     enum class Capture { None, Keyboard, Pad };
     std::atomic<Capture> capture_{ Capture::None };
     std::atomic<double> captureSeen_{ 0.0 };  // last time the settings page was drawn
+    std::atomic<int> captureFor_{ kMenuShortcut }; // what the captured key is for: kMenuShortcut or an Action
     std::string bindKeyboard_, bindPad_, bindPending_, bindUsedBy_; // guarded by uiMutex_
+    int bindPendingFor_ = kMenuShortcut;                            // guarded by uiMutex_
+    std::map<std::string, std::string> gameKeys_; // driving key -> what the game does with it, guarded by uiMutex_
     std::atomic<bool> bindsKnown_{ false };
-    struct Button { const char* pad; const char* key; int padId = -1; int keyId = -1; bool down = false; bool pressed = false; };
-    Button up_{ "XboxTypeS_DPad_Up", "Up" };
-    Button down_{ "XboxTypeS_DPad_Down", "Down" };
-    Button left_{ "XboxTypeS_DPad_Left", "Left" };
-    Button right_{ "XboxTypeS_DPad_Right", "Right" };
+    std::atomic<int> keys_[kActionCount][2];  // [action][0 keyboard and mouse, 1 controller]: index in Keys(), -1 for none
+    bool lessonHit_[4] = {};                  // lesson actions pressed since the last frame, same order as Action
     bool prevJumpInput_ = false;
     bool blockJumpUntilRelease_ = false;
     ControllerInput live_{};
