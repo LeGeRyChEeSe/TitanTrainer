@@ -4,7 +4,7 @@ TitanTrainer works with **both Epic Games and Steam** versions of *Rocket League
 
 ## Prerequisites
 
-- Windows 10/11 (64-bit)
+- Windows 10/11 (64-bit). On console, the plugin cannot be installed: [watch the lessons on video](https://legerycheese.github.io/TitanTrainer/#console) instead.
 - [BakkesMod](https://bakkesmod.com/) installed
 - Rocket League launched offline with `-noeac`
 

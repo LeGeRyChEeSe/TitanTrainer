@@ -6,6 +6,12 @@
 
 ![TitanTrainer](docs/media/banner.jpg)
 
+## On console?
+
+BakkesMod only runs on PC, so the plugin cannot be installed on console. But the dashes work on PlayStation, Xbox and Switch too, and the six lessons are also a video: in slow motion, then at real speed, with the common mistakes and what the coach says about them. [Watch it on YouTube](https://youtu.be/UM0FH0vPD54), or [on the site](https://legerycheese.github.io/TitanTrainer/#console) with a button for each lesson. The runs in the video use scripted inputs.
+
+Jump to a lesson: [1. The lean dash](https://youtu.be/UM0FH0vPD54?t=18) · [2. The second dash is free](https://youtu.be/UM0FH0vPD54?t=85) · [3. Side, then diagonal](https://youtu.be/UM0FH0vPD54?t=132) · [4. Keep it rocking](https://youtu.be/UM0FH0vPD54?t=181) · [5. Titan's chain: supersonic with no boost](https://youtu.be/UM0FH0vPD54?t=233) · [6. Seven dashes: never stop](https://youtu.be/UM0FH0vPD54?t=291)
+
 ## The mechanic
 
 1. A dodge fired while only 1-2 wheels touch the grass turns the flip into speed.
