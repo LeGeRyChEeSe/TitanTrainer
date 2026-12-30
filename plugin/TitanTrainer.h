@@ -246,6 +246,8 @@ private:
     void OpenLanguages(bool open);
     void ChooseLanguage(Actions& todo);
     void ToggleMenu();
+    bool InMatch() const;
+    bool LessonMap() const;
     void SyncWindow();
     void RegisterLook();
     void RequestFonts();
@@ -256,7 +258,7 @@ private:
     float BestSpeed(const std::string& id) const;
 
     // Library
-    std::string drillsDir_;
+    std::filesystem::path drillsDir_;
     std::vector<TitanTrainerData::Drill> library_;
     TitanTrainerData::Drill mirrored_;
     int selected_ = 0;
@@ -307,6 +309,7 @@ private:
 
     // Settings (persisted as cvars)
     float practiceSpeed_ = 0.35f;
+    float attemptSpeed_ = 0.35f; // the slowest the current attempt has been: that is what it is worth
     float replaySpeed_ = 0.5f; // Titan clips
     bool autoSpeed_ = true;
     bool showGhost_ = true;
@@ -387,10 +390,11 @@ private:
     std::atomic<bool> menuKeyArmed_{ false };
     double menuOpenedAt_ = 0.0; // game thread
     bool holdThrottle_ = false;               // the same for the triggers
-    bool holdButtons_ = false;                // after closing: ignore buttons until they are released
+    int holdButtons_ = 0;                     // after closing: ignore each button until it is released (kHold...)
     enum class Capture { None, Keyboard, Pad };
     std::atomic<Capture> capture_{ Capture::None };
     int captureFrame_ = 0;                    // ImGui frame it was chosen in
+    bool unloading_ = false;                  // guarded by uiMutex_: nothing may be drawn, it would start threads again
     std::atomic<double> captureSeen_{ 0.0 };  // last time the settings page was drawn
     std::atomic<int> captureFor_{ kMenuShortcut }; // what the captured key is for: kMenuShortcut or an Action
     std::string bindKeyboard_, bindPad_, bindPending_, bindUsedBy_; // guarded by uiMutex_

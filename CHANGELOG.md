@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-31
+
+### Fixed
+- The game could freeze in the lesson list, with the mouse resting on one lesson while another one was selected with the keyboard or the controller: their two videos kept restarting each other.
+- Raising the practice speed right after the last dash counted the lesson as done at that speed. The slowest speed of the attempt is now what counts.
+- The shortcut that opens the menu now works in Free Play and the main menu only: in custom training or a match it opened the menu while the car kept driving. `F2` > Plugins > TitanTrainer still opens it there, and the car no longer moves meanwhile. The menu closes when an online match starts.
+- A lesson started on Hoops or another special arena began in a wall. A standard arena is now loaded first.
+- The `tt_continue` command could leave the game in slow motion after a lesson was stopped.
+- Escape while choosing a key left the Keys page.
+- After closing the menu with powerslide or boost held, jumping did nothing until everything was released.
+- Unloading or updating the plugin while its menu is open could crash the game.
+- Lesson files of your own: one without steps crashed the game, and a name in another alphabet could keep the plugin from loading.
+- A crash or a full disk while your progress is being saved no longer loses it.
+- Dragging the menu past the edge of the screen, it no longer sticks there when you drag it back.
+
 ## [1.2.0] - 2026-12-30
 
 ### Added

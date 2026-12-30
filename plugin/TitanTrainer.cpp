@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 
 namespace fs = std::filesystem;
 using TitanTrainerData::Drill;
@@ -41,10 +42,17 @@ std::string SpeedText(float v) {
     return b;
 }
 
+constexpr int kHoldJump = 1, kHoldSlide = 2, kHoldBoost = 4; // holdButtons_
+
+std::string Utf8(const fs::path& p) { // string() throws on what the Windows code page does not have
+    const auto u = p.u8string();
+    return std::string(u.begin(), u.end());
+}
+
 } // namespace
 
 void TitanTrainer::onLoad() {
-    drillsDir_ = (gameWrapper->GetDataFolder() / "TitanTrainer" / "drills").string();
+    drillsDir_ = gameWrapper->GetDataFolder() / "TitanTrainer" / "drills";
     std::error_code ec;
     fs::create_directories(drillsDir_, ec); // also holds the progress and the car picture, one level up
     CarPhoto::Load(gameWrapper->GetDataFolder() / "TitanTrainer" / "car.bin");
@@ -87,6 +95,8 @@ void TitanTrainer::onUnload() {
     RemoveGhost();
     if (gameMenuBlocked_) GameMenu::Block(*gameWrapper, false);
     if (CarWrapper car = FindCar(photoCar_); !car.IsNull()) car.SetHidden2(0);
+    std::lock_guard<std::mutex> lock(uiMutex_); // the window may be being drawn
+    unloading_ = true;
     CarPhoto::Shutdown();
     Preview::Shutdown();
 }
@@ -149,6 +159,7 @@ void TitanTrainer::RegisterCommands() {
     cmd("tt_menu", "Open or close the TitanTrainer window", [this](std::vector<std::string>) {
         std::string key;
         { std::lock_guard<std::mutex> lock(uiMutex_); key = bindPad_; }
+        if (!UiOpen() && InMatch()) return; // the button has its own use there; F2 still opens it
         if (UiOpen() && usingPad_ && (UsedInMenu(key, true) || Now() - menuOpenedAt_ < 0.05)) return; // the same button moves around in the menu
         ToggleMenu();
     });
@@ -272,12 +283,12 @@ void TitanTrainer::LoadDrills() {
     for (const auto& p : files) {
         Drill d;
         std::string err;
-        if (TitanTrainerData::LoadDrillFromFile(p.string(), d, err)) {
+        if (TitanTrainerData::LoadDrillFromFile(p, d, err)) {
             if (std::none_of(loaded.begin(), loaded.end(), [&](const Drill& have) { return have.id == d.id; })) loaded.push_back(std::move(d));
         }
         else {
             ++bad;
-            cvarManager->log("TitanTrainer: skipped " + p.filename().string() + ": " + err);
+            cvarManager->log("TitanTrainer: skipped " + Utf8(p.filename()) + ": " + err);
         }
     }
     std::lock_guard<std::mutex> lock(uiMutex_);
@@ -294,13 +305,23 @@ const Drill& TitanTrainer::Current() const {
 // One "lesson_id speed" line per lesson.
 void TitanTrainer::LoadProgress() {
     std::ifstream in(gameWrapper->GetDataFolder() / "TitanTrainer" / "progress.txt");
-    std::string id;
-    for (float v; in >> id >> v;) best_[id] = std::clamp(v, 0.0f, 1.0f);
+    for (std::string line; std::getline(in, line);) {
+        const size_t space = line.rfind(' '); // a lesson of one's own may have spaces in its id
+        float v = 0.0f;
+        if (space != std::string::npos && std::istringstream(line.substr(space)) >> v) best_[line.substr(0, space)] = std::clamp(v, 0.0f, 1.0f);
+    }
 }
 
 void TitanTrainer::SaveProgress() {
-    std::ofstream out(gameWrapper->GetDataFolder() / "TitanTrainer" / "progress.txt");
-    for (const auto& [id, v] : best_) out << id << ' ' << v << '\n';
+    // In another file first: a crash or a full disk must not lose what was there.
+    const fs::path path = gameWrapper->GetDataFolder() / "TitanTrainer" / "progress.txt", part = gameWrapper->GetDataFolder() / "TitanTrainer" / "progress.part";
+    {
+        std::ofstream out(part);
+        for (const auto& [id, v] : best_) out << id << ' ' << v << '\n';
+        if (!out.flush()) return;
+    }
+    std::error_code ec;
+    fs::rename(part, path, ec);
 }
 
 float TitanTrainer::BestSpeed(const std::string& id) const {
@@ -313,12 +334,18 @@ float TitanTrainer::BestSpeed(const std::string& id) const {
 // ---------------------------------------------------------------------------
 
 void TitanTrainer::ToggleMenu() {
+    if (!menuVisible_ && gameWrapper->IsInOnlineGame()) return;
     TakeNav(); // forget anything pressed before
     menuKeyArmed_ = false;
     listOpen_ = langOpen_ = false;
     menuVisible_ = !menuVisible_;
     menuOpenedAt_ = Now();
     if (menuVisible_) { menuSelected_ = selected_; RefreshGameKeys(); }
+}
+
+// Playing anything else than Free Play.
+bool TitanTrainer::InMatch() const {
+    return !gameWrapper->IsInFreeplay() && (gameWrapper->IsInOnlineGame() || gameWrapper->IsInCustomTraining() || gameWrapper->IsInReplay() || gameWrapper->IsInGame());
 }
 
 void TitanTrainer::SyncWindow() {
@@ -390,6 +417,7 @@ void TitanTrainer::Start(int index) {
         cvarManager->log("TitanTrainer: open Free Play first.");
         return;
     }
+    if (!LessonMap()) { OpenFreeplay(std::clamp(index, 0, static_cast<int>(library_.size()) - 1)); return; }
     selected_ = std::clamp(index, 0, static_cast<int>(library_.size()) - 1);
     mirrored_ = TitanTrainerData::MirrorDrill(library_[selected_]);
     running_ = true;
@@ -402,8 +430,15 @@ void TitanTrainer::Start(int index) {
     StartDemo();
 }
 
+// The lessons start near a goal of a standard field: elsewhere they would start in a wall.
+bool TitanTrainer::LessonMap() const {
+    const std::string map = gameWrapper->GetCurrentMap();
+    for (const char* other : { "Hoops", "Shatter", "Throwback", "Labs_", "KO_" }) if (map.find(other) != std::string::npos) return false;
+    return true;
+}
+
 void TitanTrainer::OpenFreeplay(int then) {
-    if (gameWrapper->IsInOnlineGame() || gameWrapper->IsInFreeplay()) return;
+    if (gameWrapper->IsInOnlineGame() || (gameWrapper->IsInFreeplay() && LessonMap())) return;
     afterLoading_ = then;
     afterLoadingAt_ = 0.0;
     afterLoadingBy_ = NowSec() + 60.0;
@@ -415,7 +450,7 @@ void TitanTrainer::AfterLoading() {
     if (afterLoading_ == kThenNothing) return;
     const double now = NowSec();
     if (now > afterLoadingBy_ || gameWrapper->IsInOnlineGame()) { afterLoading_ = kThenNothing; return; }
-    if (!inFreeplay_ || gameWrapper->GetLocalCar().IsNull()) { afterLoadingAt_ = 0.0; return; }
+    if (!inFreeplay_ || !LessonMap() || gameWrapper->GetLocalCar().IsNull()) { afterLoadingAt_ = 0.0; return; }
     if (afterLoadingAt_ == 0.0) afterLoadingAt_ = now + 0.5;
     if (now < afterLoadingAt_) return;
     const int then = afterLoading_;
@@ -480,8 +515,10 @@ void TitanTrainer::WaitForKey() {
 }
 
 void TitanTrainer::DemoContinue() {
+    if (!running_ || phase_ != Phase::Demo) return;
     if (demoDone_) { StartPractice(); return; }
-    if (running_ && phase_ == Phase::Demo) { demoPaused_ = false; demoError_.clear(); }
+    demoPaused_ = false;
+    demoError_.clear();
 }
 
 void TitanTrainer::ChangeSpeed(float delta) {
@@ -514,6 +551,7 @@ void TitanTrainer::OnFrame() {
     if (!inFreeplay_) { photoBody_ = -1; photoTries_ = 0; }
     if (!inFreeplay_) heldBall_.set = heldCar_.set = false;
     AfterLoading();
+    if (menuVisible_ && gameWrapper->IsInOnlineGame()) ToggleMenu(); // one starts while it is open
     UpdateGameMenu();
     SyncWindow();
     UpdateNav();
@@ -633,13 +671,16 @@ void TitanTrainer::Release(Frozen& f, ActorWrapper a) {
 }
 
 void TitanTrainer::OnVehicleInput(CarWrapper car, ControllerInput& input) {
-    if (!gameWrapper->IsInFreeplay()) return;
+    if (!gameWrapper->IsInFreeplay()) {
+        if (menuVisible_ && !gameWrapper->IsInOnlineGame()) input = ControllerInput{};
+        return;
+    }
     CarWrapper mine = gameWrapper->GetLocalCar();
     if (mine.IsNull() || mine.memory_address != car.memory_address) return; // the demo car has inputs too
     if (UiOpen()) {
         ReadStick(StickSide(input), input.DodgeForward);
         input = ControllerInput{};
-        holdButtons_ = true;
+        holdButtons_ = kHoldJump | kHoldSlide | kHoldBoost;
         holdThrottle_ = false; // only for a trigger that closes the menu: the others may already be driving again
         for (Action a : { Action::Accept, Action::Back, Action::PrevTab, Action::NextTab }) holdThrottle_ |= KeyOf(a, true).find("Trigger") != std::string::npos;
         // BakkesMod shortcuts ("ballontop", "rebound_shoot"...) and the reset button cannot be blocked,
@@ -661,8 +702,10 @@ void TitanTrainer::OnVehicleInput(CarWrapper car, ControllerInput& input) {
         if (running_) heldCar_.set = false; // a lesson just started
         else if (heldCar_.set) Release(heldCar_, ActorWrapper(car.memory_address));
         if (holdButtons_) { // the button that closed the menu must not make the car jump
-            holdButtons_ = input.Jump || input.Handbrake || input.ActivateBoost;
-            input.Jump = input.Jumped = input.Handbrake = input.ActivateBoost = input.HoldingBoost = 0;
+            holdButtons_ &= (input.Jump ? kHoldJump : 0) | (input.Handbrake ? kHoldSlide : 0) | (input.ActivateBoost ? kHoldBoost : 0);
+            if (holdButtons_ & kHoldJump) input.Jump = input.Jumped = 0;
+            if (holdButtons_ & kHoldSlide) input.Handbrake = 0;
+            if (holdButtons_ & kHoldBoost) input.ActivateBoost = input.HoldingBoost = 0;
         }
         if (holdThrottle_) {
             holdThrottle_ = std::fabs(input.Throttle) > 0.05f;
@@ -728,12 +771,14 @@ void TitanTrainer::OnPhysicsTick(CarWrapper car, ControllerInput& input) {
             PoseCar(car, d.frames.front(), true);
             phase_ = Phase::Attempt;
             attemptTick_ = 0;
+            attemptSpeed_ = practiceSpeed_;
         }
         return;
     }
 
     if (phase_ == Phase::Attempt) {
         ++attemptTick_;
+        attemptSpeed_ = std::min(attemptSpeed_, practiceSpeed_);
         DashCoach::Tick t;
         t.contacts = liveContacts_;
         t.onGround = car.GetbOnGround();
@@ -765,17 +810,17 @@ void TitanTrainer::FinishAttempt() {
     ++attempts_;
     bestChain_ = std::max(bestChain_, coach_.goodDashes());
     SetProgress("");
-    cvarManager->log("TitanTrainer: " + Current().name + (Current().mirrored ? " (mirrored) " : " ") + SpeedText(practiceSpeed_) + ": " +
+    cvarManager->log("TitanTrainer: " + Current().name + (Current().mirrored ? " (mirrored) " : " ") + SpeedText(attemptSpeed_) + ": " +
                      std::to_string(coach_.goodDashes()) + "/" + std::to_string(coach_.plan.size()) + " " + coach_.message);
     if (coach_.succeeded()) {
-        if (practiceSpeed_ > BestSpeed(Current().id) + 0.001f) {
-            { std::lock_guard<std::mutex> lock(uiMutex_); best_[Current().id] = practiceSpeed_; }
+        if (attemptSpeed_ > BestSpeed(Current().id) + 0.001f) {
+            { std::lock_guard<std::mutex> lock(uiMutex_); best_[Current().id] = attemptSpeed_; }
             SaveProgress();
         }
         ++streak_;
         failStreak_ = 0;
         if (streak_ >= 3) {
-            if (practiceSpeed_ >= 0.99f) SetProgress(Lang::Tr(Lang::Str::FullSpeed));
+            if (attemptSpeed_ >= 0.99f) SetProgress(Lang::Tr(Lang::Str::FullSpeed));
             else if (autoSpeed_) {
                 ChangeSpeed(0.10f);
                 SetProgress(Lang::Tr(Lang::Str::SpeedUp, SpeedText(practiceSpeed_)));
@@ -913,7 +958,7 @@ void TitanTrainer::ManageGhost() {
         if (ghostPending_) { // spawned last frame: it is the car that was not there before
             ghostPending_ = false;
             ghost_ = SpawnedCar(server);
-            if (!ghost_) return;
+            if (!ghost_) { RemoveSpawnedBot(server); return; }
             ghost = FindCar(ghost_);
             // Borrow the player's profile just long enough to copy the look of their car. Detached at once,
             // so the clone gets no name tag, no score and no link with the player.

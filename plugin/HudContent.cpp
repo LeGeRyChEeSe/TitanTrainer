@@ -158,6 +158,8 @@ void TitanTrainer::UpdatePhoto(CanvasWrapper& canvas) {
 
 // Render thread, before anything of ours is drawn.
 void TitanTrainer::TakePhoto() {
+    std::lock_guard<std::mutex> lock(uiMutex_);
+    if (unloading_) return;
     const Photo step = photo_;
     if (photoResult_ != 0 || (step != Photo::WithCar && step != Photo::WithoutCar)) return;
     const bool ok = CarPhoto::Grab(photoArea_, step == Photo::WithCar);

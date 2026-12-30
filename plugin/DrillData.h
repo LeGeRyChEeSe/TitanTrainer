@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -285,6 +286,8 @@ inline bool LoadDrill(const std::string& content, Drill& out, std::string& error
         }
     }
 
+    if (d.isLesson() && d.dashes().empty()) { error = "no dashes"; return false; }
+
     d.frames.reserve(frames->arr.size());
     float lastT = -1.0f;
     for (const auto& fn : frames->arr) {
@@ -356,7 +359,7 @@ inline DrillFrame SampleDrillFrame(const Drill& drill, float t) {
     return o;
 }
 
-inline bool LoadDrillFromFile(const std::string& path, Drill& out, std::string& error) {
+inline bool LoadDrillFromFile(const std::filesystem::path& path, Drill& out, std::string& error) {
     std::ifstream ifs(path, std::ios::binary);
     if (!ifs.is_open()) { error = "cannot open file"; return false; }
     std::stringstream ss;

@@ -33,6 +33,7 @@ namespace {
 
 constexpr int kVideoOffset = 100; // from the still to its video
 constexpr size_t kAhead = 8;      // pictures decoded in advance: enough to go back to the start unnoticed
+constexpr size_t kMaxVideos = 4;  // the one that plays and those that are stopping
 
 struct Texture {
     UINT width = 0, height = 0;
@@ -239,7 +240,15 @@ ImTextureID Moving(int id) {
         if (std::next(it) != videos.end() && it->done) { it->worker.join(); it = videos.erase(it); }
         else ++it;
     }
-    if (videos.empty() || videos.back().id != id) Start(id);
+    // One video at a time: two asked in the same frame would replace each other for ever, a thread each time.
+    static int frame = -1, playing = 0;
+    if (frame == ImGui::GetFrameCount() && playing != id) return nullptr;
+    frame = ImGui::GetFrameCount();
+    playing = id;
+    if (videos.empty() || videos.back().id != id) {
+        if (videos.size() >= kMaxVideos) return nullptr; // the picture, until the others have stopped
+        Start(id);
+    }
     Video& video = videos.back();
     const double now = Seconds();
     Frame next;

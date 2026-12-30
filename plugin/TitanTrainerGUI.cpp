@@ -137,6 +137,9 @@ bool Focusable(bool clicked, float s, int row = -1, bool slider = false) {
     return clicked || focus.accept == id;
 }
 
+// Whether to highlight the last widget. Only one at a time: the mouse may rest on another one than the keyboard's.
+bool Chosen(bool hovered) { return focus.visible ? focus.id == ImGui::GetItemID() : hovered; }
+
 // The round close button. True when clicked.
 bool CloseButton(const Painter& p, ImVec2 c) {
     const float s = p.s;
@@ -277,13 +280,15 @@ bool TitanTrainer::IsActiveOverlay() { return UiOpen(); } // measured in game: t
 // When somebody else toggles the window ("togglemenu titantrainer", Escape), they mean the menu, not the HUD.
 void TitanTrainer::OnOpen() {
     windowOpen_ = true;
-    if (!toggleExpected_.exchange(false)) menuVisible_ = true;
+    if (toggleExpected_.exchange(false)) return;
+    if (!menuVisible_) menuSelected_ = selected_;
+    menuVisible_ = true;
 }
 
 void TitanTrainer::OnClose() {
     windowOpen_ = false;
     if (toggleExpected_.exchange(false)) return;
-    if (capture_.exchange(Capture::None) != Capture::None || Now() - captureSeen_ < 0.3) return; // Escape while choosing a key only forgets that
+    if (capture_.exchange(Capture::None) != Capture::None || Now() - captureSeen_ < 0.3) { keepPage_ = menuVisible_.load(); return; } // Escape while choosing a key only forgets that
     if (menuVisible_ && newsOpen_) { newsOpen_ = false; keepPage_ = true; return; }
     if (menuVisible_ && langOpen_) { langOpen_ = false; keepPage_ = true; return; } // Escape goes back one step
     if (menuVisible_ && page_ == Page::Layout) {
@@ -293,7 +298,10 @@ void TitanTrainer::OnClose() {
         return;
     }
     if (listOpen_) listOpen_ = false;
-    else menuVisible_ = !menuVisible_ && (running_ || home_ || inFreeplay_);
+    else {
+        menuVisible_ = !menuVisible_ && (running_ || home_ || inFreeplay_);
+        if (menuVisible_) menuSelected_ = selected_;
+    }
 }
 
 void TitanTrainer::Render() {
@@ -305,6 +313,7 @@ void TitanTrainer::Render() {
     HudState hud;
     {
         std::lock_guard<std::mutex> lock(uiMutex_);
+        if (unloading_) return;
         hud = hud_;
         const ImVec2 scr = ImGui::GetIO().DisplaySize;
         uiScale_ = std::clamp(scr.y / 1080.0f, 0.7f, 2.2f);
@@ -941,8 +950,9 @@ void TitanTrainer::DrawMenu(Actions& todo) {
         const ImVec2 o = ImGui::GetWindowPos();
         if (dragging && (o.x != menuPos_.x || o.y != menuPos_.y)) {
             Spot& spot = look_.at(Element::Menu);
-            spot.x += (o.x - menuPos_.x) / uiScale_;
-            spot.y += (o.y - menuPos_.y) / uiScale_;
+            // Where it will be once let go: always whole on the screen.
+            spot.x = (std::clamp(o.x, 0.0f, std::max(0.0f, scr.x - size.x)) + size.x / 2 - scr.x / 2) / uiScale_;
+            spot.y = (std::clamp(o.y, 0.0f, std::max(0.0f, scr.y - size.y)) + size.y / 2 - scr.y / 2) / uiScale_;
             lookChanged_ = true;
         }
         menuPos_ = o;
@@ -1072,7 +1082,7 @@ void TitanTrainer::DrawPacks(float width) {
         const bool clicked = ImGui::InvisibleButton("pack", ImVec2(width, hgt)), hovered = ImGui::IsItemHovered();
         if (y == o.y) focus.chooseNext = true;
         const bool open = Focusable(clicked, s);
-        const bool active = hovered || (focus.visible && focus.id == ImGui::GetItemID());
+        const bool active = Chosen(hovered);
         ImGui::PopID();
         if (open) {
             if (library_[menuSelected_].pack != pack.id) menuSelected_ = pack.drills.front();
@@ -1138,7 +1148,7 @@ void TitanTrainer::DrawPackLessons(float width) {
         ImGui::PushID(i);
         const bool clicked = ImGui::InvisibleButton("lesson", ImVec2(w, hgt)), hovered = ImGui::IsItemHovered();
         const bool open = Focusable(clicked, s, i);
-        const bool active = hovered || (focus.visible && focus.id == ImGui::GetItemID());
+        const bool active = Chosen(hovered);
         ImGui::PopID();
         if (open) { menuSelected_ = i; OpenPage(Page::Lesson); }
         p.box(a, b, active ? kSurfaceHi : kSurface, 12);
