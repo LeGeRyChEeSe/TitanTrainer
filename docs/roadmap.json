@@ -1,0 +1,53 @@
+{
+  "updated": "2026-12-31",
+  "intro": {
+    "en": "Ideas for later. They may be added to the game one day.",
+    "fr": "Des idées pour plus tard, qui viendront peut-être un jour en jeu.",
+    "es": "Ideas para más adelante. Puede que algún día lleguen al juego.",
+    "de": "Ideen für später. Vielleicht kommen sie eines Tages ins Spiel.",
+    "it": "Idee per il futuro. Forse un giorno arriveranno in gioco.",
+    "pt": "Ideias para mais tarde. Talvez um dia cheguem ao jogo."
+  },
+  "items": [
+    {
+      "en": "Several players in Free Play, each with their own lessons.",
+      "fr": "Plusieurs joueurs en jeu libre, chacun avec ses propres leçons.",
+      "es": "Varios jugadores en juego libre, cada uno con sus propias lecciones.",
+      "de": "Mehrere Spieler im freien Spiel, jeder mit eigenen Lektionen.",
+      "it": "Più giocatori in gioco libero, ognuno con le proprie lezioni.",
+      "pt": "Vários jogadores no jogo livre, cada um com as próprias lições."
+    },
+    {
+      "en": "Record a mechanic you can do and share it, to suggest a lesson.",
+      "fr": "Enregistrer une mécanique que tu maîtrises et la partager, pour proposer une leçon.",
+      "es": "Grabar una mecánica que domines y compartirla, para proponer una lección.",
+      "de": "Eine Mechanik, die du beherrschst, aufnehmen und teilen, um eine Lektion vorzuschlagen.",
+      "it": "Registrare una meccanica che sai fare e condividerla, per proporre una lezione.",
+      "pt": "Gravar uma mecânica que você domina e compartilhar, para sugerir uma lição."
+    },
+    {
+      "en": "Dash and speed lessons: speedflip, wavedash, wall dash, zap dash, curve dash.",
+      "fr": "Des leçons de dash et de vitesse : speedflip, wavedash, wall dash, zap dash, curve dash.",
+      "es": "Lecciones de dash y velocidad: speedflip, wavedash, wall dash, zap dash, curve dash.",
+      "de": "Lektionen zu Dash und Tempo: Speedflip, Wavedash, Wall Dash, Zap Dash, Curve Dash.",
+      "it": "Lezioni di dash e velocità: speedflip, wavedash, wall dash, zap dash, curve dash.",
+      "pt": "Lições de dash e velocidade: speedflip, wavedash, wall dash, zap dash, curve dash."
+    },
+    {
+      "en": "Flick lessons: Musty flick, Breezi flick, Mawkzy flick.",
+      "fr": "Des leçons de flick : Musty flick, Breezi flick, Mawkzy flick.",
+      "es": "Lecciones de flick: Musty flick, Breezi flick, Mawkzy flick.",
+      "de": "Lektionen zu Flicks: Musty Flick, Breezi Flick, Mawkzy Flick.",
+      "it": "Lezioni di flick: Musty flick, Breezi flick, Mawkzy flick.",
+      "pt": "Lições de flick: Musty flick, Breezi flick, Mawkzy flick."
+    },
+    {
+      "en": "Flip reset lessons: flip reset, double reset, triple reset, stall, Maktuf reset, Muirie reset, Jakze reset.",
+      "fr": "Des leçons de flip reset : flip reset, double reset, triple reset, stall, Maktuf reset, Muirie reset, Jakze reset.",
+      "es": "Lecciones de flip reset: flip reset, double reset, triple reset, stall, Maktuf reset, Muirie reset, Jakze reset.",
+      "de": "Lektionen zu Flip Resets: Flip Reset, Double Reset, Triple Reset, Stall, Maktuf Reset, Muirie Reset, Jakze Reset.",
+      "it": "Lezioni di flip reset: flip reset, double reset, triple reset, stall, Maktuf reset, Muirie reset, Jakze reset.",
+      "pt": "Lições de flip reset: flip reset, double reset, triple reset, stall, Maktuf reset, Muirie reset, Jakze reset."
+    }
+  ]
+}
