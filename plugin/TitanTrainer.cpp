@@ -46,11 +46,6 @@ std::string SpeedText(float v) {
 
 constexpr int kHoldJump = 1, kHoldSlide = 2, kHoldBoost = 4; // holdButtons_
 
-std::string Utf8(const fs::path& p) { // string() throws on what the Windows code page does not have
-    const auto u = p.u8string();
-    return std::string(u.begin(), u.end());
-}
-
 } // namespace
 
 void TitanTrainer::onLoad() {
@@ -358,7 +353,7 @@ void TitanTrainer::LoadDrills() {
         }
         else {
             ++bad;
-            cvarManager->log("TitanTrainer: skipped " + Utf8(p.filename()) + ": " + err);
+            cvarManager->log("TitanTrainer: skipped " + Text::Utf8(p.filename()) + ": " + err);
         }
     }
     std::lock_guard<std::mutex> lock(uiMutex_);
@@ -840,8 +835,10 @@ void TitanTrainer::OnPhysicsTick(CarWrapper car, ControllerInput& input) {
     liveContacts_ = car.GetNumWheelContacts();
     const Vector vel = car.GetVelocity();
     // Once the key is released the car keeps rolling, slower and slower, until it lands: about 20 degrees more after a short tap.
-    // Measured in game: the rate drops by a factor e every 1/5.2 s. Gravity is 650, the first wheel touches at a height of about 26.
-    const float fall = (vel.Z + std::sqrt(std::max(0.0f, vel.Z * vel.Z + 1300.0f * (car.GetLocation().Z - 26.0f)))) / 650.0f;
+    // Measured in game: the rate drops by a factor e every 1/5.2 s. Gravity is 650, a leaning car touches at a height of about 44.
+    const float impact = std::sqrt(std::max(0.0f, vel.Z * vel.Z + 1300.0f * (car.GetLocation().Z - 44.0f)));
+    const float fall = (vel.Z + impact) / 650.0f;
+    if (liveContacts_ == 0 && coach_.dashes.empty() && !coach_.landed) leanShift_ = DashCoach::LeanShift(impact);
     landingRoll_ = liveContacts_ > 0 ? liveRoll_ : liveRoll_ + rollRate / 5.2f * (1.0f - std::exp(-5.2f * std::max(0.0f, fall)));
     if (std::fabs(input.Roll) > 0.3f) leanDirect_ = std::fabs(input.Steer) < 0.3f;
     liveSpeed_ = std::hypot(vel.X, vel.Y);

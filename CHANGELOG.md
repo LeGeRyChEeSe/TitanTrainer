@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-31
+
+### Fixed
+- The right lean now follows the height of the jump, in the gauge, the car icon and the messages. The range shown (25 to 28 degrees) only worked for a tap of about 30 ms: after a normal press the car landed too flat, and the next press became a jump instead of a dash. It goes up to about 34 to 37 degrees for a long press. Reported by several players. The turn lesson keeps its range.
+- The game crashed when it was closed after the plugin's menu had been opened.
+- A recording file whose name holds letters of another alphabet no longer keeps the plugin from working.
+- A dash pressed just before a wheel touches the grass was always called "too early", even when it worked and the chain went on. The coach now looks at the result: with a wheel down at once and the car still upright, the dash counts. Reported by mantissa.
+
 ## [1.3.0] - 2026-12-31
 
 ### Added

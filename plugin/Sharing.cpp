@@ -72,7 +72,7 @@ void TitanTrainer::SaveBook() {
 
 // Any thread, with uiMutex_. The clip shared from this recording, if there is one that still counts.
 const Clip* TitanTrainer::SharedOf(const fs::path& take) const {
-    const std::string name = take.filename().string();
+    const std::string name = Text::Utf8(take.filename());
     for (const Clip& c : book_.clips) if (c.take == name && c.state != State::Gone && c.state != State::Failed) return &c;
     return nullptr;
 }
@@ -89,7 +89,7 @@ void TitanTrainer::ShareTake(const fs::path& take, const std::string& name, cons
     Rec::Take t;
     if (!LoadTake(take, t)) { LoadTakes(); return; }
     Clip c;
-    c.take = take.filename().string();
+    c.take = Text::Utf8(take.filename());
     c.name = Text::Clean(name, Rec::kNameLetters);
     c.note = Text::Clean(note, Share::kNoteLetters);
     c.difficulty = difficulty;
@@ -129,7 +129,7 @@ void TitanTrainer::UnshareTake(const fs::path& take) {
     std::string id;
     {
         std::lock_guard<std::mutex> lock(uiMutex_);
-        for (const Clip& c : book_.clips) if (c.state == State::Queued && c.take == take.filename().string()) id = c.id;
+        for (const Clip& c : book_.clips) if (c.state == State::Queued && c.take == Text::Utf8(take.filename())) id = c.id;
     }
     if (!id.empty()) Unshare(id);
 }
@@ -220,7 +220,7 @@ void TitanTrainer::ShareFrame() {
         if (call_ == Call::None) return;
     } else if (queued && door_.open) {
         Rec::Take t;
-        if (!LoadTake(takesDir_ / clip.take, t)) { // deleted by hand: nothing left to send
+        if (!LoadTake(takesDir_ / Text::Path(clip.take), t)) { // deleted by hand: nothing left to send
             Unshare(clip.id);
             return;
         }

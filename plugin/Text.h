@@ -3,9 +3,17 @@
 // shown on one line. Nothing is ever run from it.
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 
 namespace Text {
+
+// Paths as UTF-8 text and back: path::string() throws on what the Windows code page does not have.
+inline std::string Utf8(const std::filesystem::path& p) {
+    const auto u = p.u8string();
+    return std::string(u.begin(), u.end());
+}
+inline std::filesystem::path Path(const std::string& t) { return std::filesystem::path(std::u8string(t.begin(), t.end())); }
 
 inline void Append(std::string& out, uint32_t c) {
     if (c < 0x80) out += static_cast<char>(c);

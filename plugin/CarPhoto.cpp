@@ -29,7 +29,7 @@ using Pixels = std::vector<uint8_t>;    // 2 * kSide x kSide, RGBA
 std::filesystem::path file;
 Picture with, without;
 Pixels drawing;                         // written by the worker, read once it is done
-std::thread worker;
+std::thread& worker = *new std::thread;  // never destroyed, as in Preview.cpp
 std::atomic<bool> developed{ false };
 ComPtr<ID3D11ShaderResourceView> texture, previous; // the previous one may still be in the frame being drawn
 

@@ -88,7 +88,7 @@ void TitanTrainer::LoadTakes() {
             s.film = fs::exists(FilmPath(s.path), ec);
             found.push_back(std::move(s));
         }
-        else cvarManager->log("TitanTrainer: cannot read " + e.path().filename().string());
+        else cvarManager->log("TitanTrainer: cannot read " + Text::Utf8(e.path().filename()));
     }
     for (const auto& e : fs::directory_iterator(FilmPath("x").parent_path(), ec)) { // previews whose recording is gone
         std::error_code gone;
@@ -219,7 +219,7 @@ bool TitanTrainer::AddTake(Rec::Take& t, Str name) {
     for (int i = 0; path.empty() || fs::exists(path, ec); ++i) path = takesDir_ / (text + (i ? "-" + std::to_string(i) : std::string()) + ".ttr");
     const std::string data = Rec::Encode(t);
     const bool ok = WriteFile(path, data);
-    cvarManager->log(ok ? "TitanTrainer: recorded " + std::to_string(t.samples.size()) + " ticks, " + std::to_string(data.size()) + " bytes" : "TitanTrainer: cannot write " + path.string());
+    cvarManager->log(ok ? "TitanTrainer: recorded " + std::to_string(t.samples.size()) + " ticks, " + std::to_string(data.size()) + " bytes" : "TitanTrainer: cannot write " + Text::Utf8(path.filename()));
     LoadTakes();
     std::lock_guard<std::mutex> lock(uiMutex_);
     takeSelected_ = 0;

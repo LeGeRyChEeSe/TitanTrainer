@@ -116,12 +116,12 @@ void TitanTrainer::ExportTake(const fs::path& path) {
     std::string name;
     for (char c : info.name) name += static_cast<unsigned char>(c) < 32 || std::string_view("\\/:*?\"<>|").find(c) != std::string_view::npos ? ' ' : c;
     name = Text::Clean(name, Rec::kNameLetters);
-    if (name.empty()) name = path.stem().string();
+    if (name.empty()) name = Text::Utf8(path.stem());
     std::error_code ec;
     fs::create_directories(VideoFolder(), ec);
     for (int k = 1; k < 1000; ++k) {
         const std::string file = name + " - TitanTrainer" + (k > 1 ? " (" + std::to_string(k) + ")" : "") + ".mp4";
-        exportFile_ = VideoFolder() / fs::path(std::u8string(file.begin(), file.end()));
+        exportFile_ = VideoFolder() / Text::Path(file);
         if (!fs::exists(exportFile_, ec)) break;
     }
     PlayTake(path, info.from);

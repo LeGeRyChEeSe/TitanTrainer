@@ -5,6 +5,7 @@
 
 struct NewsOf { const char* version; const char* date; Lang::Str text; };
 inline constexpr NewsOf kNews[] = {
+    { "1.3.1", "2026-12-31", Lang::Str::News131 },
     { "1.3.0", "2026-12-31", Lang::Str::News130 },
     { "1.2.1", "2026-12-31", Lang::Str::News121 },
     { "1.2.0", "2026-12-30", Lang::Str::News120 },

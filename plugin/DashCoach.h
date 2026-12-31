@@ -99,6 +99,11 @@ inline bool AsksSlide(const std::vector<Dir>& plan, size_t i, float side) {
 inline bool SlideHeld(bool atPress, int held, int span) { return atPress || held * 5 >= span * 2; }
 constexpr int kLastSlideTicks = 24; // after the last dash, there is no next press to wait for
 constexpr int kMaxSlideTicks = 48;  // later, the player has given up on the chain
+// A dash pressed just before the wheel touches can work too. Measured in game, 180 tries: with the wheel down within 3 ticks
+// of the press it often does and the chain goes on, within 4 sometimes; any later, the car always rolls over. So the result decides.
+constexpr int kEarlyTicks = 6;      // no wheel by then: too early
+constexpr int kEarlyLost = 4;       // a wheel later than that never saved a dash
+constexpr float kEarlyHeight = 80.0f; // from higher up, no wheel can touch in time
 
 // One physics tick (120 Hz of game time, whatever the slow-motion factor).
 struct Tick {
@@ -125,21 +130,28 @@ struct Dash {
     float pitchDeg = 0.0f;
     float rollDeg = 0.0f;
     float drift = 0.0f;     // see Drift
+    float z = 0.0f;         // height at the press
     float speedBefore = 0.0f;
     float gain = 0.0f;
     bool gainSet = false;
     bool measured = false;
     bool rolledOver = false;
-    bool grounded = false;  // wheel contact at the press
+    bool grounded = false;  // wheel contact at the press, or just after it
+    bool pending = false;   // pressed in the air: the wheel has a few ticks to touch
+    int early = 0;          // ticks from the press to that wheel
     int slideHeld = 0, slideSpan = 0; // ticks
     bool slideJudged = false, slideMissed = false; // asked for after this dash, and not held: the dash still counts
     // Sideways dashes mostly redirect the car, so only forward ones have to gain speed.
     bool good() const {
         const bool forward = dir == Dir::F || dir == Dir::FL || dir == Dir::FR;
-        return grounded && !rolledOver && (!measured || !forward || gain >= kMinGain || speedBefore + gain >= 2150.0f);
+        return (grounded || pending) && !rolledOver && (!measured || !forward || gain >= kMinGain || speedBefore + gain >= 2150.0f);
     }
     static constexpr float kMinGain = 100.0f;
 };
+
+// The lean that lets the chain go on depends on how hard the car lands, so on how long jump was held. Measured in game,
+// 180 tries: the range moves up by about 6 degrees for every 100 uu/s of fall, from that of the shortest hop, which the lessons give.
+inline float LeanShift(float fallSpeed) { return std::clamp((fallSpeed - 245.0f) * 0.062f, 0.0f, 12.0f); }
 
 enum class Fault { None, TooEarly, TooFlat, TooLate, DoubleJump, FlippedOver, WrongDirection, WeakDash, NoTurn };
 
@@ -176,7 +188,7 @@ struct Coach {
     int goodDashes() const {
         int n = 0;
         for (const auto& d : dashes) {
-            if (!d.good()) break;
+            if (!d.good() || d.pending) break;
             if (d.expected != Dir::None && d.dir != d.expected) break;
             ++n;
         }
@@ -221,6 +233,7 @@ struct Coach {
             if (std::fabs(s.rollDeg) < 60.0f) { finish(); return; } // tipping over: let the roll-over check decide
         } else if (newDodge) onDodge(s);
         else if (newJump) onJump();
+        watchEarly(s);
 
         if (jumps > 0 && dashes.empty() && !landed && tick - lastJumpTick_ > 15 && s.contacts > 0) { landed = true; landRoll = prev_.rollDeg; watchNose(); }
 
@@ -241,7 +254,7 @@ struct Coach {
         if (std::fabs(s.rollDeg) > 100.0f && s.z < 160.0f && !dashes.empty() && fault == Fault::None) {
             dashes.back().rolledOver = true;
             if (dashes.back().slideSpan >= kLastSlideTicks / 2) judgeSlide(false);
-            setFault(Fault::FlippedOver);
+            setFault(earlyRoll() ? Fault::TooEarly : Fault::FlippedOver);
         }
 
         groundTicks_ = s.onGround ? groundTicks_ + 1 : 0;
@@ -273,6 +286,26 @@ private:
     bool soonInTurn_ = false;
 
     void watchNose() { noseSoon = pushTicks >= kNoseLost || (pushTicks >= kNoseTicks && prev_.pitchDeg <= kNoseDeg); }
+
+    void watchEarly(const Tick& s) {
+        if (dashes.empty() || !dashes.back().pending) return;
+        Dash& d = dashes.back();
+        const int late = tick - d.tick;
+        if (s.contacts < 1 && late < kEarlyTicks && d.z < kEarlyHeight) return;
+        d.pending = false;
+        if (s.contacts < 1) { setFault(Fault::TooEarly); return; }
+        d.grounded = true;
+        d.early = late + 1; // the press itself was a tick before the flip
+        if (dashes.size() == 1 && !landed) { landed = true; landRoll = d.rollDeg; }
+        if (d.expected != Dir::None && d.dir != d.expected) setFault(Fault::WrongDirection);
+    }
+
+    // Whether pressing before the wheel touched is what rolled the car over, and not a mistake with the stick or the rhythm.
+    bool earlyRoll() const {
+        const Dash& d = dashes.back();
+        if (!d.early) return false;
+        return d.early > kEarlyLost || !((noseSoon && dashes.size() == 1) || d.drift > MaxDrift(d.expected) || pressedBeforeRockBack || soonInTurn_);
+    }
 
     void setFault(Fault f) {
         if (fault != Fault::None) return;
@@ -327,12 +360,13 @@ private:
         if (d.dir == d.expected) d.drift = Drift(s.stickFwd, s.stickSide, d.expected, prev_.rollDeg);
         if (dashes.empty() && !landed) watchNose();
         d.speedBefore = prev_.speed;
+        d.z = prev_.z;
         d.grounded = prev_.contacts >= 1 || prev_.z < 42.0f;
+        d.pending = !d.grounded;
         if (fault == Fault::None) pressedBeforeRockBack = mustRockBack(d.dir, prev_.rollDeg);
         if (fault == Fault::None) soonInTurn_ = turnSide() != 0.0f && (soonInTurn_ || pressedBeforeRockBack); // it often rolls over one dash later
         dashes.push_back(d);
-        if (!d.grounded) setFault(Fault::TooEarly);
-        else if (d.expected != Dir::None && d.dir != d.expected) setFault(Fault::WrongDirection);
+        if (d.grounded && d.expected != Dir::None && d.dir != d.expected) setFault(Fault::WrongDirection);
     }
 
     void judgeSlide(bool atPress) {

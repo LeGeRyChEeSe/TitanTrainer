@@ -4,7 +4,7 @@
 - **Summary:** Learn the ground dash chains the Titan bot uses to go supersonic without boost, with step-by-step lessons in Free Play.
 - **Website:** https://legerycheese.github.io/TitanTrainer/
 - **Source code:** https://github.com/LeGeRyChEeSe/TitanTrainer
-- **Files:** `TitanTrainer-v1.3.0-windows-x64.zip` (plugin), `TitanTrainer-v1.3.0-source.zip` (source)
+- **Files:** `TitanTrainer-v1.3.1-windows-x64.zip` (plugin), `TitanTrainer-v1.3.1-source.zip` (source)
 
 ## Description
 

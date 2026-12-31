@@ -1999,7 +1999,7 @@ void TitanTrainer::DrawShared(Actions& todo, float width) {
         const Stage st = StageOf(c, leaving);
         const float right = b.x - 16 * s - button - 14 * s, chip = p.chip(right, cy, Tr(st.text), st.back, st.ink, true), room = right - chip - 16 * s - left - a.x;
         const ImVec2 f(a.x + 6 * s, a.y + 6 * s), g(f.x + pic * 16 / 9, f.y + pic);
-        const auto take = std::find_if(takes_.begin(), takes_.end(), [&](const Saved& t) { return t.path.filename().string() == c.take; });
+        const auto take = std::find_if(takes_.begin(), takes_.end(), [&](const Saved& t) { return Text::Utf8(t.path.filename()) == c.take; });
         if (take == takes_.end()) {
             p.box(f, g, kBgMenu, 8);
             p.textMid(ImVec2((f.x + g.x) / 2, (f.y + g.y) / 2), Lang::Raw(Str::ShareNoFilm), 14, kMuted, g.x - f.x - 10 * s);

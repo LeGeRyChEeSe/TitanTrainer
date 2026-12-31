@@ -31,12 +31,12 @@ void Say(HudState& h, const std::string& text, Tone tone) {
     h.tone = tone;
 }
 
-std::string MissText(const DashCoach::Coach& c, const Drill& d) {
+std::string MissText(const DashCoach::Coach& c, const HudState& h) {
     using DashCoach::Fault;
     if (c.lostOnNose()) return Tr(Str::StickSoon, DirText(Dir::F));
     switch (c.fault) {
     case Fault::TooEarly: return Tr(Str::MissEarly);
-    case Fault::TooFlat: return Tr(Str::MissFlat, Num(d.leanMin), Num(d.leanMax));
+    case Fault::TooFlat: return Tr(Str::MissFlat, Num(h.leanMin), Num(h.leanMax));
     case Fault::TooLate: return Tr(c.dashes.empty() ? Str::MissLate : Str::MissLateChain);
     case Fault::DoubleJump: return Tr(Str::MissDoubleJump);
     case Fault::WeakDash: return Tr(Str::MissWeak);
@@ -61,7 +61,7 @@ std::string Numbers(const std::vector<int>& list) {
 }
 
 // All that went wrong in an attempt, at once: the main reason gives the title, the rest is listed under it.
-std::string ReviewText(const DashCoach::Coach& c, const Drill& d, const std::string& leanWas) {
+std::string ReviewText(const DashCoach::Coach& c, const HudState& h, const std::string& leanWas) {
     std::vector<std::string> lines;
     std::string title;
     const std::string slides = Numbers(c.slidesMissed()), turn = DirText(c.turnSide() < 0 ? Dir::L : Dir::R);
@@ -69,7 +69,7 @@ std::string ReviewText(const DashCoach::Coach& c, const Drill& d, const std::str
         if (!c.steerMissed() && !c.noseSoon) return Tr(c.turnSide() != 0.0f ? Str::NoSlideTurn : Str::NoSlide, slides);
         title = Tr(Str::Almost);
     } else {
-        const std::string main = MissText(c, d);
+        const std::string main = MissText(c, h);
         const size_t cut = main.find('|');
         title = main.substr(0, cut);
         const bool lean = !leanWas.empty() && !c.lostOnNose(); // the nose changes it
@@ -238,8 +238,9 @@ void TitanTrainer::UpdateHud() {
         h.ghostY = ghostY_;
         h.you = { StickSide(live_), live_.DodgeForward, live_.Jump != 0, live_.Handbrake != 0, live_.Throttle > 0.1f, std::fabs(live_.Roll) > 0.3f };
         h.keys.roll = d.isLesson() ? LeanKeys(d.mirrored ? Dir::L : Dir::R, true) : "";
-        h.leanMin = d.leanMin;
-        h.leanMax = d.leanMax;
+        const float shift = !demo && coach_.jumps > 0 && d.turn == 0.0f ? leanShift_ : 0.0f; // measured: the turn keeps its range
+        h.leanMin = d.leanMin + shift;
+        h.leanMax = d.leanMax + shift;
         if (demo) FillDemoHud(h, d);
         else FillPracticeHud(h, d);
         h.detail = WithKeys(h.detail);
@@ -314,8 +315,8 @@ void TitanTrainer::FillPracticeHud(HudState& h, const Drill& d) {
     const bool jumped = coach_.jumps > 0, dashed = !coach_.dashes.empty();
     // What counts is the lean when the first wheel comes down: until then, the one the car is heading for.
     const float lands = (coach_.landed ? coach_.landRoll : landingRoll_) * sign;
-    const bool tooFar = lands > d.leanMax + 1.0f, leaned = dashed || (jumped && lands >= d.leanMin - 0.5f);
-    const bool leanRight = lands >= d.leanMin - 0.5f && !tooFar;
+    const bool tooFar = lands > h.leanMax + 1.0f, leaned = dashed || (jumped && lands >= h.leanMin - 0.5f);
+    const bool leanRight = lands >= h.leanMin - 0.5f && !tooFar;
     const DrillFrame f = SampleDrillFrame(d, attemptTick_ * DashCoach::kTickSec);
     h.carSpeed = phase_ == Phase::Ready ? 0.0f : liveSpeed_;
     h.roll = liveRoll_;
@@ -331,7 +332,7 @@ void TitanTrainer::FillPracticeHud(HudState& h, const Drill& d) {
     // The whole recipe: jump, lean, then one tile per dash.
     const bool over = phase_ == Phase::Result, missed = over && !dashed, failed = coach_.fault != DashCoach::Fault::None || (over && !coach_.succeeded());
     const bool leanMissed = failed && coach_.landed && !leanRight;
-    const std::string leanWas = leanMissed ? Tr(Str::LeanWas, Num(std::max(0.0f, lands)), Num(d.leanMin), Num(d.leanMax)) : "";
+    const std::string leanWas = leanMissed ? Tr(Str::LeanWas, Num(std::max(0.0f, lands)), Num(h.leanMin), Num(h.leanMax)) : "";
     h.tiles.push_back({ Icon::Jump, Dir::None, jumped ? State::Good : over ? State::Bad : State::Current });
     h.tiles.push_back({ Icon::Lean, lean, leanMissed ? State::Bad : leaned && (dashed || !tooFar) ? State::Good : missed ? State::Bad : jumped ? State::Current : State::Idle });
     const bool turning = coach_.turnSide() != 0.0f, steered = dashed || coach_.steerTicks >= 3;
@@ -352,11 +353,11 @@ void TitanTrainer::FillPracticeHud(HudState& h, const Drill& d) {
         h.note = Tr(Str::Recipe, DirText(lean));
     } else if (over) {
         if (coach_.succeeded() && !coach_.partial()) Say(h, Tr(Str::CleanChain, Num(coach_.topSpeed)), Tone::Good);
-        else Say(h, ReviewText(coach_, d, leanWas), coach_.succeeded() ? Tone::Wait : Tone::Bad);
+        else Say(h, ReviewText(coach_, h, leanWas), coach_.succeeded() ? Tone::Wait : Tone::Bad);
         h.note = progress_;
         if (Waiting() && miss_ == Miss::Key) h.note += (h.note.empty() ? "" : "\n") + Tr(Str::PressAny);
     } else if (coach_.fault != DashCoach::Fault::None) {
-        Say(h, ReviewText(coach_, d, leanWas), Tone::Bad);
+        Say(h, ReviewText(coach_, h, leanWas), Tone::Bad);
     } else if (!jumped) {
         h.icon = Icon::Jump;
         Say(h, Tr(Str::DoJump, DirText(lean)), Tone::Info);

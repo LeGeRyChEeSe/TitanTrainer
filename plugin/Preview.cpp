@@ -96,9 +96,11 @@ struct Video {
     Texture picture;
 };
 
-std::map<int, Still> stills;
-std::list<Video> videos; // the last one plays, the others are stopping
-std::list<Video> files;
+// Never destroyed: when the game closes, BakkesMod does not unload the plugins, and a thread object that is destroyed
+// without having been joined ends the process with a crash. Shutdown empties them.
+std::map<int, Still>& stills = *new std::map<int, Still>;
+std::list<Video>& videos = *new std::list<Video>; // the last one plays, the others are stopping
+std::list<Video>& files = *new std::list<Video>;
 
 double Seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 

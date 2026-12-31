@@ -636,6 +636,7 @@ private:
     int liveContacts_ = 4;
     float livePitch_ = 0.0f;
     float liveRoll_ = 0.0f;
+    float leanShift_ = 0.0f;   // a higher jump needs more lean (DashCoach::LeanShift), degrees
     float landingRoll_ = 0.0f; // expected on landing if the roll key is released now
     float liveSpeed_ = 0.0f;
 };
