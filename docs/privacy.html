@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TitanTrainer: privacy</title>
+<meta name="description" content="What TitanTrainer sends when you share a clip, why, for how long, and how to delete it.">
+<link rel="icon" href="media/icon.png">
+<style>
+@font-face { font-family: Saira; src: url(media/saira.woff2) format("woff2"); font-weight: 400 800; font-stretch: 75% 125%; font-display: swap; }
+:root { color-scheme: dark; --bg: #0d111c; --surface: #1d2436; --line: #343f5c; --text: #f1f5ff; --muted: #a9b4d0; --ink: #090e18; --accent: #38bdf8; --go: #34e06e; --wait: #ffc42e; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 1.0625rem/1.6 Saira, system-ui, sans-serif; }
+[lang=fr] .en, [lang=en] .fr { display: none; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 0 24px; }
+a { color: var(--accent); }
+:focus-visible { outline: 3px solid var(--wait); outline-offset: 3px; }
+header .wrap { display: flex; align-items: center; justify-content: space-between; padding-top: 18px; }
+header a { color: var(--text); font-weight: 800; font-size: 1.125rem; text-decoration: none; }
+.lang { display: flex; }
+button { font: inherit; color: var(--text); cursor: pointer; background: var(--surface); border: 0; padding: 6px 14px; min-height: 40px; }
+button:first-child { border-radius: 10px 0 0 10px; } button:last-child { border-radius: 0 10px 10px 0; }
+[aria-pressed=true] { background: var(--accent); color: var(--ink); font-weight: 700; }
+h1, h2 { font-stretch: 78%; font-weight: 800; line-height: 1.1; text-wrap: balance; }
+h1 { font-size: clamp(2.5rem, 7vw, 4rem); margin: 56px 0 20px; }
+h2 { font-size: 1.75rem; margin: 48px 0 12px; }
+p, ul { margin: 0 0 14px; } ul { padding-left: 1.2em; } li { margin-bottom: 6px; } li::marker { color: var(--accent); }
+.short { background: var(--surface); border-radius: 14px; padding: 20px 24px; }
+.short p:last-child { margin: 0; }
+.muted { color: var(--muted); }
+footer { border-top: 1px solid var(--line); margin-top: 56px; padding: 28px 0 48px; }
+</style>
+</head>
+<body>
+<header><div class="wrap"><a href="./">TitanTrainer</a><div class="lang" role="group" aria-label="Language"><button type="button" data-lang="en" aria-label="English">EN</button><button type="button" data-lang="fr" aria-label="Français">FR</button></div></div></header>
+
+<main class="wrap en">
+<h1>Privacy</h1>
+<div class="short"><p><b>TitanTrainer sends nothing about you unless you share a clip.</b> Lessons, progress and recordings stay on your PC.</p>
+<p>When you share a clip, we receive what happened in the game, never your account name, and you can delete it from the plugin.</p></div>
+
+<h2>What is sent when you share a clip</h2>
+<ul>
+<li><b>The clip:</b> 30 seconds at most of raw game data: your inputs, the car, the ball, the arena, and your steering and dead zone settings. No video, no sound.</li>
+<li><b>What you type:</b> the name of the mechanic, its difficulty and, if you want, when to use it.</li>
+<li><b>Your nickname,</b> only if you want to be credited. You choose it.</li>
+<li><b>Technical details:</b> Epic Games or Steam, controller or keyboard, language, versions of the game and of the plugin.</li>
+<li><b>A random number</b> made by the plugin, to count your clips of the day and show you which ones were kept. It says nothing about who you are.</li>
+</ul>
+<p>We never receive your Epic Games or Steam account, your name in the game, the name of your PC or your email address.</p>
+<p>The plugin also reads a small file on this site to know if sharing is open.</p>
+
+<h2>What it is used for</h2>
+<p>Studying the mechanic and, if it is a good fit, making a lesson of it. We only use it because you agreed, and you can change your mind. There are no ads and nothing is sold.</p>
+<p>If you chose a nickname, it can appear in the plugin next to a lesson your clip helped to make, and in the list of contributors. We check nicknames before they are shown.</p>
+
+<h2>How long it is kept</h2>
+<ul>
+<li><b>A clip that is not kept for a lesson:</b> 12 months at most, or until you delete it.</li>
+<li><b>A clip that was accepted:</b> as long as the lessons exist. It can no longer be deleted from the plugin, but you can have your nickname removed at any time.</li>
+<li><b>Backups:</b> a deleted clip leaves them within a day. Its name and nickname can stay up to 7 more days in the older copies of the list.</li>
+</ul>
+
+<h2>Your IP address</h2>
+<p>We do not write it down. The server only remembers a scrambled form of it until the end of the day, to stop floods.</p>
+
+<h2>Who else handles the data</h2>
+<ul>
+<li><b>Our server</b> is in France.</li>
+<li><b>Cloudflare</b> carries the connection to our server and sees your IP address.</li>
+<li><b>Google Drive</b> holds the backups.</li>
+<li><b>GitHub</b> hosts this site, and <b>YouTube</b> the video on the home page. They see your IP address when you visit.</li>
+</ul>
+<p>These companies can process data outside the European Union.</p>
+
+<h2>Your choices</h2>
+<ul>
+<li>In the plugin, you can see every clip you shared, delete it, or remove your nickname.</li>
+<li>For a copy, a correction, a deletion or any question, write to <a href="mailto:titantrainerrl@gmail.com">titantrainerrl@gmail.com</a>. Give the number of the clip, shown in the plugin: without it, we cannot tell which clips are yours.</li>
+<li>Under 15, ask a parent before sharing.</li>
+<li>If our answer does not suit you, you can contact your data protection authority, in France the <a href="https://www.cnil.fr/en">CNIL</a>.</li>
+</ul>
+<p class="muted">The developer of TitanTrainer is responsible for this data. Sharing starts with version 1.3.0. Last change: 31 December 2026.</p>
+</main>
+
+<main class="wrap fr">
+<h1>Confidentialité</h1>
+<div class="short"><p><b>TitanTrainer n'envoie rien sur toi tant que tu ne partages pas de clip.</b> Leçons, progression et enregistrements restent sur ton PC.</p>
+<p>Quand tu partages un clip, on reçoit ce qui s'est passé dans le jeu, jamais le nom de ton compte, et tu peux le supprimer depuis le plugin.</p></div>
+
+<h2>Ce qui est envoyé quand tu partages un clip</h2>
+<ul>
+<li><b>Le clip :</b> 30 secondes au plus de données brutes du jeu : tes commandes, la voiture, le ballon, le terrain et tes réglages de direction et de zone morte. Pas de vidéo, pas de son.</li>
+<li><b>Ce que tu écris :</b> le nom de la mécanique, sa difficulté et, si tu veux, quand l'utiliser.</li>
+<li><b>Ton pseudo,</b> seulement si tu veux être cité. C'est toi qui le choisis.</li>
+<li><b>Des détails techniques :</b> Epic Games ou Steam, manette ou clavier, langue, versions du jeu et du plugin.</li>
+<li><b>Un numéro au hasard</b> créé par le plugin, pour compter tes clips du jour et te montrer ceux qui ont été retenus. Il ne dit rien de qui tu es.</li>
+</ul>
+<p>On ne reçoit jamais ton compte Epic Games ou Steam, ton nom dans le jeu, le nom de ton PC ni ton adresse e-mail.</p>
+<p>Le plugin lit aussi un petit fichier sur ce site pour savoir si le partage est ouvert.</p>
+
+<h2>À quoi ça sert</h2>
+<p>À étudier la mécanique et, si elle convient, à en faire une leçon. On ne s'en sert que parce que tu as donné ton accord, et tu peux changer d'avis. Il n'y a pas de publicité et rien n'est vendu.</p>
+<p>Si tu as choisi un pseudo, il peut apparaître dans le plugin à côté d'une leçon que ton clip a aidé à créer, et dans la liste des contributeurs. On vérifie les pseudos avant de les afficher.</p>
+
+<h2>Combien de temps c'est gardé</h2>
+<ul>
+<li><b>Un clip qui ne sert pas à une leçon :</b> 12 mois au plus, ou jusqu'à ce que tu le supprimes.</li>
+<li><b>Un clip validé :</b> tant que les leçons existent. Il ne peut plus être supprimé depuis le plugin, mais tu peux faire retirer ton pseudo à tout moment.</li>
+<li><b>Sauvegardes :</b> un clip supprimé en disparaît en un jour. Son nom et le pseudo peuvent rester 7 jours de plus dans les anciennes copies de la liste.</li>
+</ul>
+
+<h2>Ton adresse IP</h2>
+<p>On ne la note pas. Le serveur en garde seulement une forme brouillée jusqu'à la fin de la journée, pour bloquer les envois massifs.</p>
+
+<h2>Qui d'autre traite ces données</h2>
+<ul>
+<li><b>Notre serveur</b> est en France.</li>
+<li><b>Cloudflare</b> achemine la connexion vers notre serveur et voit ton adresse IP.</li>
+<li><b>Google Drive</b> contient les sauvegardes.</li>
+<li><b>GitHub</b> héberge ce site, et <b>YouTube</b> la vidéo de la page d'accueil. Ils voient ton adresse IP quand tu les visites.</li>
+</ul>
+<p>Ces entreprises peuvent traiter des données hors de l'Union européenne.</p>
+
+<h2>Tes choix</h2>
+<ul>
+<li>Dans le plugin, tu peux voir tous les clips que tu as partagés, les supprimer ou retirer ton pseudo.</li>
+<li>Pour une copie, une correction, une suppression ou une question, écris à <a href="mailto:titantrainerrl@gmail.com">titantrainerrl@gmail.com</a>. Donne le numéro du clip, affiché dans le plugin : sans lui, on ne peut pas savoir quels clips sont les tiens.</li>
+<li>Si tu as moins de 15 ans, demande à un parent avant de partager.</li>
+<li>Si notre réponse ne te convient pas, tu peux contacter la <a href="https://www.cnil.fr/">CNIL</a>, ou l'autorité de ton pays.</li>
+</ul>
+<p class="muted">Le développeur de TitanTrainer est responsable de ces données. Le partage commence avec la version 1.3.0. Dernière modification : 31 décembre 2026.</p>
+</main>
+
+<footer><div class="wrap muted"><a href="./"><span class="en">Back to TitanTrainer</span><span class="fr">Retour à TitanTrainer</span></a></div></footer>
+<script>
+const root = document.documentElement;
+function setLang(l) { root.lang = l; document.title = l === "fr" ? "TitanTrainer : confidentialité" : "TitanTrainer: privacy"; document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === l)); }
+document.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => { setLang(b.dataset.lang); history.replaceState(null, "", "?lang=" + b.dataset.lang); }));
+const asked = new URLSearchParams(location.search).get("lang");
+setLang(asked === "fr" || (!asked && navigator.language.startsWith("fr")) ? "fr" : "en");
+</script>
+</body>
+</html>
