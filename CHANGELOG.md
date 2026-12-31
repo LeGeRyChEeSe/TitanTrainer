@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-31
+
+### Added
+- Record what you do in Free Play, watch it again in the game, and cut clips of up to 30 seconds from it. A recording holds the car, the ball, the camera and your inputs, never a picture of the screen.
+- Clips of 30 seconds or less show a moving preview on their line. The game films it behind the menu, several times faster than real time, the first time the list is open. It stays on your PC and is never sent.
+- Send a clip to the plugin's developer, who may use its data to create lessons. The plugin first says what is sent and asks for your agreement. The nickname is optional, and nothing leaves your PC for a player who shares nothing.
+- My shared clips: the preview of each clip, what became of it, and a button to delete it from the server. When a clip was used in a lesson, the page names the lesson and opens it in one click. Your public nickname is there too: give one, change it or erase it. A new one is checked before it is shown, and the old one stays until then. A nickname belongs to one player only. 3 changes a day; erasing it is always possible. A clip accepted for a lesson can no longer be deleted.
+- Up to 5 clips can be shared per day. Past that, the form says so, and the clip leaves by itself the next day, or as soon as you delete one of the day.
+- Make an MP4 video of a recording or a clip, up to the size of your screen, with the sound of the game. More detailed graphics can be used during the video, and your own settings come back right after.
+- Contributors: the players whose clips help to make lessons, with the number of lessons, accepted clips and clips sent. The list opens from any page of the menu, with `L2` / `LT` or `T`. The more they helped, the livelier their nickname. A lesson made from shared clips names those who helped.
+- A badge in the menu for a player whose clip became a lesson. Only that player sees it.
+- One button can both open the menu (short press) and record (held). The key, and whether to press or hold it, can be changed on the Keys page. In Free Play, the key that records only records: what Rocket League or BakkesMod does with it is left out, and your settings are not changed.
+- A short message at the top of the screen says that the recording has started, and which key stops it. Then only a small blinking red dot shows, in the top right corner. It can be moved, resized or hidden on the Display page.
+- The player can be moved, resized and hidden with the mouse, the keyboard or the controller. Against the left or right edge of the screen, it stands upright.
+- On-screen keyboard for the controller, with pages for symbols and accented letters.
+- What's next is now read from the TitanTrainer site, so it stays up to date between two versions. The What's new button glows softly when it has changed.
+- What's new shows the date of each version, and also lists the fixes of 1.2.1.
+
+### Changed
+- The guided demo is stricter on the stick. Pushed forward before a wheel touches, it has to come back to the centre before you go on, and a dash is refused if the stick is too far off its direction.
+- The instructions ask for one short push of the stick, and to let go of it between two dashes.
+- After a miss, the lesson now tells when the stick was the reason: pushed forward too soon, or how many degrees off it was.
+- The key conflict warnings are now turned off with `Share` / `View` instead of `L2` / `LT`, which opens the contributors.
+
+### Fixed
+- In Free Play, a controller button pressed in the menu no longer also does what it does in the game or in BakkesMod. `Triangle` / `Y`, for example, also switched the ball camera.
+- Moving only the right stick now switches the keys on screen to the controller.
+- The white frame around the selected item no longer goes past the edge of a list.
+- Going down a long list with the controller or the keyboard reaches its end before the footer.
+
 ## [1.2.1] - 2026-12-31
 
 ### Fixed

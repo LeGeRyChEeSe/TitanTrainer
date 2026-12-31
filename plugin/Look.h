@@ -12,14 +12,16 @@
 
 namespace Ui {
 
-// Menu is the window itself, the others are on the screen during a lesson, except Hint: the button shown in Free Play.
-enum class Element { Card, Coach, Lean, Controls, Keys, MenuButton, Hint, Menu, Count };
+// Menu is the window itself, Player the one that plays a recording, Hint the button shown in Free Play and Record the dot
+// shown while recording. The others are on the screen during a lesson.
+enum class Element { Card, Coach, Lean, Controls, Keys, MenuButton, Hint, Menu, Record, Player, Count };
 constexpr int kElements = static_cast<int>(Element::Count);
-constexpr const char* kElementIds[] = { "card", "coach", "lean", "controls", "keys", "menubutton", "hint", "menu" };
+constexpr const char* kElementIds[] = { "card", "coach", "lean", "controls", "keys", "menubutton", "hint", "menu", "record", "player" };
 static_assert(std::size(kElementIds) == kElements);
 
 // x, y: how far from its usual place, in 1080p pixels, so that it stays right on any screen.
-struct Spot { float x = 0.0f, y = 0.0f, size = 1.0f; bool shown = true; };
+// side: attached to the left (1) or the right (2) of the screen, upright. Only for the player.
+struct Spot { float x = 0.0f, y = 0.0f, size = 1.0f; bool shown = true; int side = 0; };
 constexpr float kMinSize = 0.5f, kMaxSize = 2.0f, kMinMenu = 0.7f, kMaxMenu = 1.3f;
 
 enum class Role { Accent, Back, Go, Wait, Bad, Count };
@@ -61,7 +63,7 @@ struct Look {
 inline std::string ToText(const Spot& s) {
     char b[64];
     std::snprintf(b, sizeof(b), "%.0f %.0f %.2f %d", std::round(s.x) + 0.0f, std::round(s.y) + 0.0f, /* never "-0" */ s.size, s.shown ? 1 : 0);
-    return b;
+    return s.side ? b + std::string(s.side == 1 ? " left" : " right") : b;
 }
 inline Spot ReadSpot(const std::string& t, bool menu) {
     Spot s;
@@ -71,6 +73,7 @@ inline Spot ReadSpot(const std::string& t, bool menu) {
     s.y = std::clamp(s.y, -4000.0f, 4000.0f);
     s.size = std::clamp(s.size, menu ? kMinMenu : kMinSize, menu ? kMaxMenu : kMaxSize);
     s.shown = shown != 0;
+    s.side = t.find("left") != std::string::npos ? 1 : t.find("right") != std::string::npos ? 2 : 0;
     return s;
 }
 

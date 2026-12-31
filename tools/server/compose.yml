@@ -1,0 +1,32 @@
+services:
+  api:
+    container_name: titantrainer-api
+    image: titantrainer-api
+    pull_policy: build
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    networks: [cloudflare-tunnel-network] # no published port: only the tunnel reaches it
+    volumes:
+      - ${TT_DATA_FOLDER:-./data}:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    memswap_limit: 128m
+    pids_limit: 64
+    cpus: 0.5
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+    logging:
+      driver: json-file
+      options:
+        max-size: 1m
+        max-file: "3"
+
+networks:
+  cloudflare-tunnel-network:
+    external: true

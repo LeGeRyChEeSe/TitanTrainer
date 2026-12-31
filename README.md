@@ -34,6 +34,8 @@ Rule of thumb: **dash away from the wheels that touch**. After a diagonal dash, 
 - **Your own display**: move, resize or hide each element, and choose the colours, the opacity and the font.
 - **Six languages**, switched live from the menu: English, French, Spanish, German, Italian, Portuguese.
 - **Mirror mode** to learn both sides.
+- **A recorder:** record what you do in Free Play, watch it again in the game, cut clips of up to 30 seconds, or make an MP4 video.
+- **Clip sharing, if you want to:** send a clip to the plugin's developer, who may use its data to create a lesson. Nothing is sent unless you share, and you can [delete it](https://legerycheese.github.io/TitanTrainer/privacy.html).
 - **What's new** is shown once after an update, with ideas for later.
 - **Your progress is kept:** each lesson shows the fastest speed you cleared it at, and a tick at full speed.
 
@@ -69,6 +71,10 @@ In the menu and the lesson list:
 | Change tab, or previous / next lesson | L1 / R1 (LB / RB) | Page Up / Page Down |
 | Display, keys, language | Square, Triangle, R2 (X, Y, RT) | D, K, L |
 | What's new | L3 / LS | N |
+| Contributors | L2 / LT | T |
+| Show or hide the key warnings | Share / View | C |
+
+To record in Free Play, press `F9`, or hold `L3` / `LS`: the same again stops it. If the game or BakkesMod already uses one of them, the plugin takes a free one, or the button that opens its menu, held. The **Share a mechanic** tab and the **Keys** page show yours, and let you choose between a press and a hold.
 
 During a lesson:
 
@@ -81,7 +87,7 @@ During a lesson:
 
 If you drive with the arrow keys, give these actions other keys on the **Keys** page. Every other button stays free for driving. In a demo, make the move shown on the yellow card to go on. In practice, hold accelerate to start.
 
-Console commands: `tt_start [n]`, `tt_stop`, `tt_restart`, `tt_next`, `tt_prev`, `tt_demo`, `tt_practice`, `tt_continue`, `tt_slower`, `tt_faster`, `tt_mirror`, `tt_menu`, `tt_reload`. Settings: `tt_speed`, `tt_replay_speed`, `tt_autospeed`, `tt_ghost`, `tt_miss`, `tt_conflicts`, `tt_inputs`, `tt_language`, `tt_buttons`, `tt_menubutton`. Display: `tt_ui_*` (`card`, `coach`, `lean`, `controls`, `keys`, `menubutton`, `hint`, `menu`: `"x y size shown"`), `tt_ui_opacity`, `tt_ui_font`, and `tt_color_*` (`accent`, `background`, `success`, `warning`, `mistake`: `"#RRGGBB"`). Keys: `tt_key_*` (keyboard and mouse) and `tt_pad_*` (controller), with `lessons`, `switch`, `left`, `right`, `menu_up`, `menu_down`, `menu_left`, `menu_right`, `menu_select`, `menu_close`, `menu_prev_tab`, `menu_next_tab`, `menu_display`, `menu_keys`, `menu_language`, `menu_news`, `menu_warnings`, `display_hide`, `display_reset`, `display_smaller`, `display_bigger` or `home`, for example `tt_key_lessons PageUp`; `none` removes the key.
+Console commands: `tt_start [n]`, `tt_stop`, `tt_restart`, `tt_next`, `tt_prev`, `tt_demo`, `tt_practice`, `tt_continue`, `tt_slower`, `tt_faster`, `tt_mirror`, `tt_menu`, `tt_record`, `tt_export` (video of the latest recording), `tt_reload`. Settings: `tt_speed`, `tt_replay_speed`, `tt_autospeed`, `tt_ghost`, `tt_miss`, `tt_conflicts`, `tt_inputs`, `tt_language`, `tt_buttons`, `tt_menubutton`, `tt_video_size`, `tt_video_best`, `tt_video_sound`. Display: `tt_ui_*` (`card`, `coach`, `lean`, `controls`, `keys`, `menubutton`, `hint`, `menu`: `"x y size shown"`), `tt_ui_opacity`, `tt_ui_font`, and `tt_color_*` (`accent`, `background`, `success`, `warning`, `mistake`: `"#RRGGBB"`). Keys: `tt_key_*` (keyboard and mouse) and `tt_pad_*` (controller), with `lessons`, `switch`, `left`, `right`, `menu_up`, `menu_down`, `menu_left`, `menu_right`, `menu_select`, `menu_close`, `menu_prev_tab`, `menu_next_tab`, `menu_display`, `menu_keys`, `menu_language`, `menu_news`, `menu_people`, `menu_warnings`, `display_hide`, `display_reset`, `display_smaller`, `display_bigger`, `clip_show`, `clip_place`, `clip_fine`, `clip_fast`, `record` or `home`, for example `tt_key_lessons PageUp`; `none` removes the key.
 
 ---
 
@@ -143,13 +149,17 @@ TitanTrainer/
 │   ├── ARCHITECTURE.md           # Technical overview & design decisions
 │   ├── DRILL_FORMAT.md           # Drill JSON schema reference
 │   ├── INSTALL.md                # Epic & Steam install / update guide
-│   └── index.html                # Presentation page (GitHub Pages)
+│   ├── index.html                # Presentation page (GitHub Pages)
+│   ├── privacy.html              # What clip sharing sends, and for how long it is kept
+│   └── roadmap.json, share.json  # Read by the plugin: What's next, and whether sharing is open
 ├── drills/                       # Lessons (01-07) and Titan sequences (titan_*), built into the DLL
 ├── plugin/                       # C++ BakkesMod plugin (TitanTrainer.dll)
 ├── replays/                      # Local .replay workspace (gitignored)
 ├── scripts/                      # Build, install, package, update, fetch scripts
 ├── tools/extractor/              # Rust CLI replay parser powered by boxcars
 ├── tools/lab/                    # Dev only: records lessons and tests the coach in game
+├── tools/recordings/             # Dev only: reads recordings, analyses shared clips, makes a lesson from one
+├── tools/server/                 # The small server that receives the shared clips
 ├── TitanTrainer.sln             # Visual Studio solution of the plugin
 ├── CHANGELOG.md
 ├── LICENSE

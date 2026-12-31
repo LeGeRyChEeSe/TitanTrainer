@@ -1,0 +1,9 @@
+[Unit]
+Description=TitanTrainer new clips, once an hour in the daytime
+
+[Timer]
+OnCalendar=*-*-* 09..22:05
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,7 +1,9 @@
 #include <windows.h>
 
 #include "TitanTrainer.h"
+#include "News.h"
 #include "Preview.h"
+#include "VideoExport.h"
 #include "bakkesmod/wrappers/GameObject/CameraSettingsActorWrapper.h"
 #include "Reflect.h"
 #include "GameMenu.h"
@@ -56,11 +58,20 @@ void TitanTrainer::onLoad() {
     std::error_code ec;
     fs::create_directories(drillsDir_, ec); // also holds the progress and the car picture, one level up
     CarPhoto::Load(gameWrapper->GetDataFolder() / "TitanTrainer" / "car.bin");
+    takesDir_ = gameWrapper->GetDataFolder() / "TitanTrainer" / "recordings";
     LoadProgress();
     LoadDrills();
+    LoadTakes();
+    LoadBook();
     RegisterCommands();
     RegisterKeys();
     RestoreSettings();
+    // The contributors have the button that the warnings had until 1.2.1.
+    if (const int people = keys_[static_cast<int>(Action::MenuPeople)][1]; people >= 0 && people == keys_[static_cast<int>(Action::Warnings)][1]) cvarManager->getCvar("tt_pad_menu_warnings").setValue(std::string("XboxTypeS_Back"));
+    LoadRoadmap();
+    RecoverTake();
+    RestoreGraphics(); // the game stopped during a video
+    RecoverBinds();
     RefreshBinds();
     RequestFonts();
 
@@ -85,16 +96,28 @@ void TitanTrainer::onLoad() {
 
     gameWrapper->HookEvent("Function TAGame.GameEvent_Soccar_TA.Destroyed", [this](std::string) {
         if (running_) Stop("Left Free Play.");
+        StopPlaying(false);
+        StopRecording();
     });
 
     cvarManager->log("TitanTrainer v" TITAN_TRAINER_VERSION ": " + loadReport_);
 }
 
 void TitanTrainer::onUnload() {
+    GameMenu::ReturnKeys(*gameWrapper);
+    ParkBinds(true);
+    if (film_.started) FilmSpeed(0.0f);
+    StopPlaying(false);
+    if (gameWrapper->IsInFreeplay()) OpenGoals(true);
+    StopRecording();
     if (running_) Stop();
     RemoveGhost();
     if (gameMenuBlocked_) GameMenu::Block(*gameWrapper, false);
     if (CarWrapper car = FindCar(photoCar_); !car.IsNull()) car.SetHidden2(0);
+    VideoExport::Shutdown();
+    RestoreGraphics();
+    web_.stop();
+    shareWeb_.stop();
     std::lock_guard<std::mutex> lock(uiMutex_); // the window may be being drawn
     unloading_ = true;
     CarPhoto::Shutdown();
@@ -117,10 +140,15 @@ void TitanTrainer::RegisterCommands() {
     cvar("tt_miss", "2", "After a miss: 0 restart at once, 1 show the message for 2 seconds, 2 until a key is pressed", 0, 2, [this](CVarWrapper v) { miss_ = static_cast<Miss>(std::clamp(v.getIntValue(), 0, 2)); });
     cvar("tt_inputs", "1", "Show the stick and buttons panel", 0, 1, [this](CVarWrapper v) { showInputs_ = v.getBoolValue(); });
 
+    cvar("tt_video_size", "1080", "Lines of the videos: 720, 1080, or 0 as the screen", 0, 4320, [this](CVarWrapper v) { videoSize_ = v.getIntValue(); });
+    cvar("tt_video_best", "1", "Detailed graphics during a video, then yours again", 0, 1, [this](CVarWrapper v) { videoBest_ = v.getBoolValue(); });
+    cvar("tt_video_sound", "1", "Sound of the game in the videos", 0, 1, [this](CVarWrapper v) { videoSound_ = v.getBoolValue(); });
     cvar("tt_conflicts", "1", "Warn when a key of the plugin also does something in the game", 0, 1, [this](CVarWrapper v) { conflictsShown_ = v.getBoolValue(); });
     cvar("tt_menubutton", "1", "Show the TitanTrainer button in the main menu", 0, 1, [this](CVarWrapper v) { homeWanted_ = v.getBoolValue(); });
 
     cvarManager->registerCvar("tt_news_seen", "", "The last version whose news were shown", false);
+    cvarManager->registerCvar("tt_roadmap_seen", "", "The last \"What's next?\" that was read", false);
+    cvarManager->registerCvar("tt_record_given", "0", "The default keys that record have been set", false, true, 0, true, 1);
     cvarManager->registerCvar("tt_shortcut_given", "0", "The default button of the menu has been set", false, true, 0, true, 1);
 
     auto buttons = cvarManager->registerCvar("tt_buttons", "auto", "Controller buttons shown: auto, playstation, xbox");
@@ -160,9 +188,13 @@ void TitanTrainer::RegisterCommands() {
         std::string key;
         { std::lock_guard<std::mutex> lock(uiMutex_); key = bindPad_; }
         if (!UiOpen() && InMatch()) return; // the button has its own use there; F2 still opens it
+        // The same key records when it is held: the menu waits until it is up (RecordButton).
+        if (!UiOpen() && inFreeplay_ && !running_ && !gameWrapper->IsPaused() && ((RecordShared(true) && !KeyDown(MenuKey())) || (RecordShared(false) && !padMenuDown_))) { menuAsked_ = Now(); return; }
         if (UiOpen() && usingPad_ && (UsedInMenu(key, true) || Now() - menuOpenedAt_ < 0.05)) return; // the same button moves around in the menu
         ToggleMenu();
     });
+    cmd("tt_export", "Make a video of the latest recording", [this](std::vector<std::string>) { if (!takes_.empty()) ExportTake(takes_[0].path); });
+    cmd("tt_record", "Start or stop recording a mechanic", [this](std::vector<std::string>) { ToggleRecording(); });
     cmd("tt_reload", "Reload lesson files", [this](std::vector<std::string>) {
         if (running_) Stop();
         LoadDrills();
@@ -183,8 +215,46 @@ void TitanTrainer::RestoreSettings() {
         if (CVarWrapper c = cvarManager->getCvar(line.substr(0, space)); !c.IsNull()) c.setValue(line.substr(open + 1, close - open - 1));
     }
     CVarWrapper seen = cvarManager->getCvar("tt_news_seen");
-    if (known) newsUnseen_ = seen.getStringValue() != TITAN_TRAINER_NEWS;
-    else seen.setValue(TITAN_TRAINER_NEWS); // nothing is new to a new player
+    if (known) newsUnseen_ = seen.getStringValue() != kNews[0].version;
+    else seen.setValue(std::string(kNews[0].version)); // nothing is new to a new player
+}
+
+// "What's next?": the one built into the plugin, or the last one read from the website if it is not older.
+void TitanTrainer::LoadRoadmap() {
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&SpeedText), &self);
+    Roadmap r, kept;
+    if (HRSRC res = FindResourceW(self, MAKEINTRESOURCEW(401), RT_RCDATA)) ReadRoadmap(std::string(static_cast<const char*>(LockResource(LoadResource(self, res))), SizeofResource(self, res)), r);
+    std::ifstream in(gameWrapper->GetDataFolder() / "TitanTrainer" / "roadmap.json", std::ios::binary);
+    std::string text(70000, '\0');
+    in.read(text.data(), static_cast<std::streamsize>(text.size()));
+    text.resize(static_cast<size_t>(in.gcount()));
+    if (ReadRoadmap(text, kept) && kept.updated >= r.updated) r = std::move(kept);
+    CVarWrapper seen = cvarManager->getCvar("tt_roadmap_seen");
+    if (seen.getStringValue().empty()) seen.setValue(r.mark); // nothing is new to a new player
+    roadmapUnseen_ = seen.getStringValue() != r.mark;
+    std::lock_guard<std::mutex> lock(uiMutex_);
+    roadmap_ = std::move(r);
+}
+
+// Every frame: asks the website now and then, never during a match.
+void TitanTrainer::UpdateRoadmap() {
+    constexpr double kEvery = 3600.0; // seconds
+    if (Now() >= nextRoadmap_ && !gameWrapper->IsInOnlineGame()) {
+        nextRoadmap_ = Now() + kEvery;
+        web_.ask({ L"legerycheese.github.io", L"/TitanTrainer/roadmap.json" });
+    }
+    Web::Reply got;
+    Roadmap r;
+    if (!web_.take(got) || got.status != 200 || !ReadRoadmap(got.body, r)) return;
+    {
+        std::lock_guard<std::mutex> lock(uiMutex_);
+        if (r.mark == roadmap_.mark || r.updated < roadmap_.updated) return;
+        roadmap_ = r;
+    }
+    std::ofstream(gameWrapper->GetDataFolder() / "TitanTrainer" / "roadmap.json", std::ios::binary) << got.body;
+    roadmapUnseen_ = cvarManager->getCvar("tt_roadmap_seen").getStringValue() != r.mark;
+    cvarManager->log("TitanTrainer: \"What's next?\" of " + r.updated);
 }
 
 // How the plugin looks (Look.h). The display page changes look_ itself, then saves it here with SaveLook.
@@ -335,6 +405,10 @@ float TitanTrainer::BestSpeed(const std::string& id) const {
 
 void TitanTrainer::ToggleMenu() {
     if (!menuVisible_ && gameWrapper->IsInOnlineGame()) return;
+    if (ignoreMenuKey_ && MenuKeyDown()) return; // held: it repeats, and one press is one change
+    ignoreMenuKey_ = true;
+    if (playing_) { StopPlaying(true); return; }
+    if (!menuVisible_) StopRecording();
     TakeNav(); // forget anything pressed before
     menuKeyArmed_ = false;
     listOpen_ = langOpen_ = false;
@@ -417,6 +491,9 @@ void TitanTrainer::Start(int index) {
         cvarManager->log("TitanTrainer: open Free Play first.");
         return;
     }
+    StopPlaying(false);
+    StopRecording();
+    ForgetLast();
     if (!LessonMap()) { OpenFreeplay(std::clamp(index, 0, static_cast<int>(library_.size()) - 1)); return; }
     selected_ = std::clamp(index, 0, static_cast<int>(library_.size()) - 1);
     mirrored_ = TitanTrainerData::MirrorDrill(library_[selected_]);
@@ -483,6 +560,8 @@ void TitanTrainer::StartDemo() {
     demoError_.clear();
     demoSlideMissed_.clear();
     demoSlideHeld_ = demoSlideSpan_ = 0;
+    demoPush_ = 0.0f;
+    demoRelease_ = false;
     // The world keeps its real speed: slowing it down would leave only 18 physics ticks per second to
     // move the car and read the player's buttons. The demo itself is played back slowly.
     SetGameSpeed(1.0f);
@@ -517,7 +596,7 @@ void TitanTrainer::WaitForKey() {
 void TitanTrainer::DemoContinue() {
     if (!running_ || phase_ != Phase::Demo) return;
     if (demoDone_) { StartPractice(); return; }
-    demoPaused_ = false;
+    demoPaused_ = demoRelease_ = false;
     demoError_.clear();
 }
 
@@ -537,8 +616,18 @@ void TitanTrainer::ToggleMirror() {
 // ---------------------------------------------------------------------------
 
 void TitanTrainer::OnFrame() {
+    GameMenu::ReturnKeys(*gameWrapper);
+    ParkBinds();
+    ExportFrame();
+    FilmFrame();
+    ShareFrame();
+    RecordButton();
+    UpdateRoadmap();
+    SeekFrame();
+    if (recording_ && (UiOpen() || gameWrapper->IsPaused())) StopRecording();
     const bool wasInFreeplay = inFreeplay_.exchange(gameWrapper->IsInFreeplay());
     if (inFreeplay_ && !wasInFreeplay) { // BakkesMod may read its key file after loading the plugins
+        RecoverBinds(true);
         CVarWrapper given = cvarManager->getCvar("tt_shortcut_given");
         if (given.getBoolValue()) RefreshBinds();
         else { // only once: a player who removes it does not want it back
@@ -546,10 +635,16 @@ void TitanTrainer::OnFrame() {
             DefaultShortcut();
             cvarManager->executeCommand("writeconfig", false);
         }
+        if (CVarWrapper rec = cvarManager->getCvar("tt_record_given"); !rec.getBoolValue()) {
+            rec.setValue(1);
+            DefaultRecordKeys();
+            cvarManager->executeCommand("writeconfig", false);
+        }
     }
     if (running_ && !inFreeplay_) Stop("Left Free Play.");
+    if (!inFreeplay_ && (wasInFreeplay || playing_ || recording_)) { StopPlaying(false); StopRecording(); ForgetLast(); }
     if (!inFreeplay_) { photoBody_ = -1; photoTries_ = 0; }
-    if (!inFreeplay_) heldBall_.set = heldCar_.set = false;
+    if (!inFreeplay_) { heldBall_.set = heldCar_.set = false; closedGoals_.clear(); }
     AfterLoading();
     if (menuVisible_ && gameWrapper->IsInOnlineGame()) ToggleMenu(); // one starts while it is open
     UpdateGameMenu();
@@ -578,6 +673,11 @@ void TitanTrainer::TryDemoAction(const ControllerInput& in, bool jumpEdge) {
     const auto& step = d.steps[demoShownStep_];
     auto wrong = [this](std::string text) { demoError_ = std::move(text); }; // until the next press
 
+    if (demoRelease_) { // the stick was pushed too soon: back to the centre first
+        if (std::hypot(in.DodgeForward, StickSide(in)) >= DashCoach::kNosePush) return;
+        demoRelease_ = false;
+        demoError_.clear();
+    }
     if (step.action == "lean") {
         const float want = d.mirrored ? -1.0f : 1.0f;
         // The game itself says whether the car would roll: powerslide only does when it shares its key with free air roll.
@@ -591,7 +691,10 @@ void TitanTrainer::TryDemoAction(const ControllerInput& in, bool jumpEdge) {
         else if (!in.Handbrake && in.Steer * want < -0.4f) wrong(Lang::Tr(Lang::Str::DemoWrongSteer, Lang::DirText(DashCoach::DirFromCode(step.dir))));
     } else if (jumpEdge) {
         const auto want = DashCoach::DirFromCode(step.dir), got = DashCoach::DirMeant(in.DodgeForward, StickSide(in), want);
-        if (step.action != "dash" || got == want) {
+        // Stricter than the practice, where time is short: here the right move is what there is to learn.
+        const float drift = step.action == "dash" && got == want ? DashCoach::Drift(in.DodgeForward, StickSide(in), want, SampleDrillFrame(d, step.time).roll) : 0.0f;
+        if (drift > DashCoach::MaxDrift(want) || drift < -25.0f) wrong(Lang::Tr(Lang::Str::DemoStickOff, Lang::DirText(want), std::to_string(std::lround(std::fabs(drift)))));
+        else if (step.action != "dash" || got == want) {
             if (demoShownStep_ > 0) JudgeDemoSlide(demoShownStep_ - 1, in.Handbrake != 0);
             demoSlideHeld_ = demoSlideSpan_ = 0;
             DemoContinue();
@@ -631,11 +734,18 @@ void TitanTrainer::AdvanceDemo(float dt) {
     if (!demoPaused_ && !demoDone_ && !UiOpen()) {
         // Titan clips play without pauses, at the speed the player chose; lessons are slowed around the dashes.
         demoTime_ += dt * DemoRate();
+        const int next = demoNextStep_;
+        const bool beforeDash = d.isLesson() && next > 0 && next < static_cast<int>(d.steps.size()) && d.steps[next].action == "dash" && d.steps[next - 1].action != "dash";
+        if (beforeDash && live_.DodgeForward > DashCoach::kNosePush) demoPush_ += DemoRate();
         if (demoNextStep_ < static_cast<int>(d.steps.size()) && demoTime_ >= d.steps[demoNextStep_].time) {
             demoShownStep_ = demoNextStep_++;
             if (d.isLesson()) {
                 demoTime_ = d.steps[demoShownStep_].time;
                 demoPaused_ = true;
+                if (beforeDash && demoPush_ >= DashCoach::kNoseTicks) {
+                    demoRelease_ = true;
+                    demoError_ = Lang::Tr(Lang::Str::StickSoon, Lang::DirText(DashCoach::Dir::F));
+                }
             }
         }
         if (demoTime_ >= d.duration) {
@@ -666,7 +776,12 @@ void TitanTrainer::Hold(Frozen& f, ActorWrapper a) {
 }
 
 void TitanTrainer::Release(Frozen& f, ActorWrapper a) {
-    if (f.set && !a.IsNull()) { a.SetVelocity(f.speed); a.SetAngularVelocity(f.spin, false); }
+    if (f.set && !a.IsNull()) {
+        a.SetLocation(f.at); // it may have been in a clip being filmed until now
+        a.SetRotation(f.rot);
+        a.SetVelocity(f.speed);
+        a.SetAngularVelocity(f.spin, false);
+    }
     f.set = false;
 }
 
@@ -677,6 +792,7 @@ void TitanTrainer::OnVehicleInput(CarWrapper car, ControllerInput& input) {
     }
     CarWrapper mine = gameWrapper->GetLocalCar();
     if (mine.IsNull() || mine.memory_address != car.memory_address) return; // the demo car has inputs too
+    if (playing_) { PlayTick(car, input); return; }
     if (UiOpen()) {
         ReadStick(StickSide(input), input.DodgeForward);
         input = ControllerInput{};
@@ -685,20 +801,18 @@ void TitanTrainer::OnVehicleInput(CarWrapper car, ControllerInput& input) {
         for (Action a : { Action::Accept, Action::Back, Action::PrevTab, Action::NextTab }) holdThrottle_ |= KeyOf(a, true).find("Trigger") != std::string::npos;
         // BakkesMod shortcuts ("ballontop", "rebound_shoot"...) and the reset button cannot be blocked,
         // so the ball and the car are held in place instead. During a lesson the car is already placed by the lesson.
+        if (heldBallCam_ < 0) heldBallCam_ = BallCam(car);
         if (ServerWrapper game = gameWrapper->GetCurrentGameState(); !game.IsNull()) Hold(heldBall_, ActorWrapper(game.GetBall().memory_address));
         // Nor can the ball camera button, which is also one of ours.
-        if (PriWrapper pri = car.GetPRI(); !pri.IsNull())
-            if (CameraSettingsActorWrapper cam = pri.GetPersistentCamera(); cam) {
-                const int now = cam.GetUsingSecondaryCamera() ? 1 : 0;
-                if (heldBallCam_ < 0) heldBallCam_ = now;
-                else if (now != heldBallCam_) cam.SetUsingSecondaryCamera(heldBallCam_ == 1);
-            }
         if (running_) heldCar_.set = false;
         else Hold(heldCar_, ActorWrapper(car.memory_address));
+        if (!FilmTick(car, input)) SetBallCam(car, heldBallCam_);
     } else {
+        SetBallCam(car, heldBallCam_); // a recording may have changed it
         stickNav_ = heldBallCam_ = -1;
         stickArmed_ = false;
         if (heldBall_.set) if (ServerWrapper game = gameWrapper->GetCurrentGameState(); !game.IsNull()) Release(heldBall_, ActorWrapper(game.GetBall().memory_address));
+        OpenGoals();
         if (running_) heldCar_.set = false; // a lesson just started
         else if (heldCar_.set) Release(heldCar_, ActorWrapper(car.memory_address));
         if (holdButtons_) { // the button that closed the menu must not make the car jump
@@ -713,6 +827,7 @@ void TitanTrainer::OnVehicleInput(CarWrapper car, ControllerInput& input) {
         }
     }
     if (running_) OnPhysicsTick(car, input);
+    else if (!UiOpen()) RecordTick(car, input); // the car is held still, or in a clip being filmed: not what the player did
 }
 
 void TitanTrainer::OnPhysicsTick(CarWrapper car, ControllerInput& input) {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Text.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -54,6 +56,7 @@ struct Drill {
     float leanMin = 25.0f, leanMax = 28.0f; // roll at the first landing that lets the chain go on, degrees
     float turn = 0.0f;       // turning lesson: degrees the nose must turn to clear it (0: none asked)
     bool mirrored = false;
+    bool community = false;  // made from clips shared by players
     std::vector<DrillStep> steps;
     std::vector<DrillFrame> frames;
 
@@ -155,6 +158,17 @@ private:
         return false;
     }
 
+    bool hex4(uint32_t& code) {
+        if (pos_ + 4 > src_.size()) return false;
+        code = 0;
+        for (int i = 0; i < 4; ++i) {
+            const unsigned char c = static_cast<unsigned char>(src_[pos_++]);
+            if (!std::isxdigit(c)) return false;
+            code = code * 16 + (std::isdigit(c) ? c - '0' : std::tolower(c) - 'a' + 10);
+        }
+        return true;
+    }
+
     bool parseString(std::string& out) {
         if (get() != '"') return false;
         out.clear();
@@ -173,10 +187,13 @@ private:
                 case 'r': out.push_back('\r'); break;
                 case 't': out.push_back('\t'); break;
                 case 'u': {
-                    if (pos_ + 4 > src_.size()) return false;
-                    long code = std::strtol(src_.substr(pos_, 4).c_str(), nullptr, 16);
-                    pos_ += 4;
-                    out.push_back(code > 0 && code < 128 ? static_cast<char>(code) : '?');
+                    uint32_t code = 0, low = 0;
+                    if (!hex4(code)) return false;
+                    if (code >= 0xD800 && code < 0xDC00) { // the first half of a character: the other must follow
+                        if (src_.compare(pos_, 2, "\\u") == 0) { pos_ += 2; if (!hex4(low)) return false; }
+                        code = low >= 0xDC00 && low < 0xE000 ? 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00) : '?';
+                    } else if (code == 0 || (code >= 0xDC00 && code < 0xE000)) code = '?';
+                    Text::Append(out, code);
                     break;
                 }
                 default: out.push_back(esc); break;
@@ -270,6 +287,7 @@ inline bool LoadDrill(const std::string& content, Drill& out, std::string& error
     if (const auto* v = root.find("source_replay")) d.sourceReplay = v->asString();
     if (const auto* v = root.find("goal_speed")) d.goalSpeed = v->asFloat();
     if (const auto* v = root.find("lean"); v && v->arr.size() == 2) { d.leanMin = v->arr[0].asFloat(); d.leanMax = v->arr[1].asFloat(); }
+    if (const auto* v = root.find("community")) d.community = v->asString() == "yes";
     if (const auto* v = root.find("pack")) d.pack = v->asString();
     if (d.pack.empty()) d.pack = d.isLesson() ? "titan_dash" : "titan_replays";
     if (const auto* v = root.find("turn")) d.turn = v->asFloat();

@@ -60,8 +60,8 @@ inline void DirVector(Dir d, float& fwd, float& side) {
     if (n > 0.0f) { fwd /= n; side /= n; }
 }
 
-// The direction the player meant: a stick up to 35 degrees off still counts as the expected one.
-// Measured in game: that far off, the dash still keeps the car upright and its speed.
+// The direction the player meant: a stick up to 35 degrees off still counts as the expected one, so that a miss is
+// called by its real name. How far off the car stays upright is another matter: see Drift.
 inline Dir DirMeant(float fwd, float side, Dir expected) {
     const Dir raw = DirFromStick(fwd, side);
     if (raw == Dir::None || expected == Dir::None) return raw;
@@ -70,6 +70,24 @@ inline Dir DirMeant(float fwd, float side, Dir expected) {
     const float n = std::sqrt(fwd * fwd + side * side);
     return (fwd * ef + side * es) / n >= 0.819f ? expected : raw; // cos 35
 }
+
+// How far the stick is from a dash, in degrees, towards the side that rolls the car over (negative: the other side).
+// Measured in game, 27 tries a dash: the first one rolls over when the stick is 20 degrees off towards the side the
+// car leans to, a sideways one from 10 to 20 degrees too far forward, a diagonal one from 10. The other way, 20 to 30
+// degrees are fine. It is what is left of the move before, when the stick is not let go of between two dashes.
+inline float Drift(float fwd, float side, Dir expected, float rollDeg) {
+    float ef = 0.0f, es = 0.0f;
+    DirVector(expected, ef, es);
+    if (ef < -0.1f || (ef == 0.0f && es == 0.0f) || fwd * fwd + side * side < 0.01f) return 0.0f;
+    const float off = std::remainder(std::atan2(side, fwd) - std::atan2(es, ef), 6.2831853f) * 57.29578f; // > 0: too far right
+    return expected == Dir::F ? (rollDeg < 0.0f ? -off : off) : es > 0.0f ? -off : off;
+}
+inline float MaxDrift(Dir d) { return d == Dir::FL || d == Dir::FR ? 8.0f : 10.0f; }
+// The stick pushed forward in the air makes the nose dive, and the first dash rolls the car over.
+// Measured in game: harmless up to 75 ms before the wheel touches, 2 tries lost out of 12 at 100 ms, all at 200 ms.
+constexpr int kNoseTicks = 9;
+constexpr int kNoseLost = 24; // no try ever lands after that long
+constexpr float kNosePush = 0.3f, kNoseDeg = -3.0f;
 
 // Whether powerslide is asked for between dash i and the next one. In a straight chain, from the first dash to the end.
 // In a turn (side: +1 right, -1 left), only to swing the car before a sideways dash.
@@ -106,6 +124,7 @@ struct Dash {
     int waitTicks = 0;      // ticks between "dodge ready" and the press
     float pitchDeg = 0.0f;
     float rollDeg = 0.0f;
+    float drift = 0.0f;     // see Drift
     float speedBefore = 0.0f;
     float gain = 0.0f;
     bool gainSet = false;
@@ -142,6 +161,8 @@ struct Coach {
     float minTurn = 0.0f;       // turning lesson: how far the nose must turn, towards its sideways dashes (0: straight chain)
     float turned = 0.0f;        // degrees towards that side from the first dash to the last (after it, even a straight chain swings around)
     int faultDash = -1;         // the dash that went wrong: more may follow before the run ends
+    int pushTicks = 0;          // stick forward in the air, before the first dash
+    bool noseSoon = false;      // ...for so long that the nose was down when the car landed
     int steerTicks = 0;         // stick towards the turn without powerslide, before the first dash
 
     void reset(std::vector<Dir> p, float turn = 0.0f) { *this = Coach{}; plan = std::move(p); minTurn = turn; }
@@ -168,7 +189,11 @@ struct Coach {
     }
     bool steerMissed() const { return turnSide() != 0.0f && (landed || !dashes.empty()) && steerTicks < 3; }
     // The chain passed, but a move that was asked for is missing.
-    bool partial() const { return succeeded() && (steerMissed() || !slidesMissed().empty()); }
+    bool partial() const { return succeeded() && (steerMissed() || noseSoon || !slidesMissed().empty()); }
+    // Why it rolled over: the nose was down from the start, or the stick still held a part of the move before.
+    bool lostOnNose() const { return !succeeded() && noseSoon && dashes.empty() && pushTicks >= kNoseLost; } // whatever came next, that is why
+    bool rolledOnNose() const { return fault == Fault::FlippedOver && noseSoon && faultDash == 0; }
+    bool rolledOnDrift() const { return fault == Fault::FlippedOver && faultDash >= 0 && dashes[faultDash].drift > MaxDrift(dashes[faultDash].expected); }
     bool rolledTooSoonInTurn() const { return fault == Fault::FlippedOver && soonInTurn_; }
     bool succeeded() const { return !plan.empty() && fault == Fault::None && goodDashes() >= static_cast<int>(plan.size()); }
     Dir nextDir() const { return dashes.size() < plan.size() ? plan[dashes.size()] : Dir::None; }
@@ -184,6 +209,8 @@ struct Coach {
             else if (jumps > 0 && s.contacts == 0 && !s.slide && s.stickSide * side > 0.4f) ++steerTicks;
         }
 
+        if (jumps > 0 && dashes.empty() && !landed && s.contacts == 0 && s.stickFwd > kNosePush) ++pushTicks;
+
         const bool newDodge = s.doubleJumped && !prev_.doubleJumped;
         const bool newJump = s.jumped && !prev_.jumped && !newDodge;
         watchSlide(s, newDodge || newJump);
@@ -195,7 +222,7 @@ struct Coach {
         } else if (newDodge) onDodge(s);
         else if (newJump) onJump();
 
-        if (jumps > 0 && dashes.empty() && !landed && tick - lastJumpTick_ > 15 && s.contacts > 0) { landed = true; landRoll = prev_.rollDeg; }
+        if (jumps > 0 && dashes.empty() && !landed && tick - lastJumpTick_ > 15 && s.contacts > 0) { landed = true; landRoll = prev_.rollDeg; watchNose(); }
 
         // Ready: airborne-or-tilted state in which the next press is a dodge with wheels on the turf.
         // A wheel still counts just after leaving the ground, so ignore the first ticks of the hop.
@@ -245,6 +272,8 @@ private:
     int faultTick_ = 0;
     bool soonInTurn_ = false;
 
+    void watchNose() { noseSoon = pushTicks >= kNoseLost || (pushTicks >= kNoseTicks && prev_.pitchDeg <= kNoseDeg); }
+
     void setFault(Fault f) {
         if (fault != Fault::None) return;
         fault = f;
@@ -254,13 +283,16 @@ private:
         case Fault::TooEarly: message = "TOO EARLY - wait until a wheel touches the grass"; break;
         case Fault::TooFlat: message = "TOO FLAT - lean more before you land"; break;
         case Fault::TooLate:
-            message = dashes.empty() ? "TOO LATE - press jump the moment the first wheel touches"
+            message = lostOnNose() ? "NOSE DOWN - stick forward too soon: let go of it until a wheel touches"
+                    : dashes.empty() ? "TOO LATE - press jump the moment the first wheel touches"
                                      : "TOO LATE - 3 wheels were down, so you jumped instead of dashing";
             break;
         case Fault::DoubleJump: message = "DOUBLE JUMP - push the stick BEFORE pressing jump"; break;
         case Fault::FlippedOver: {
             const Dir d = dashes.back().dir;
-            if (soonInTurn_) message = "ROLLED OVER - too soon: dash sideways only once the car is level";
+            if (rolledOnNose()) message = "ROLLED OVER - stick forward too soon: let go of it until a wheel touches";
+            else if (rolledOnDrift()) message = "ROLLED OVER - stick " + std::to_string(std::lround(dashes.back().drift)) + " degrees off: let go of it between two dashes";
+            else if (soonInTurn_) message = "ROLLED OVER - too soon: dash sideways only once the car is level";
             else if (pressedBeforeRockBack)
                 message = std::string("ROLLED OVER - too soon: let the car rock back onto its ") + (d == Dir::L ? "RIGHT" : "LEFT") + " wheels first";
             else if (dashes.size() > 1 && (d == Dir::FL || d == Dir::FR)) message = "ROLLED OVER - too late: press sooner, before the car leans that far";
@@ -292,6 +324,8 @@ private:
         d.waitTicks = readyTicks;
         d.pitchDeg = prev_.pitchDeg;
         d.rollDeg = prev_.rollDeg;
+        if (d.dir == d.expected) d.drift = Drift(s.stickFwd, s.stickSide, d.expected, prev_.rollDeg);
+        if (dashes.empty() && !landed) watchNose();
         d.speedBefore = prev_.speed;
         d.grounded = prev_.contacts >= 1 || prev_.z < 42.0f;
         if (fault == Fault::None) pressedBeforeRockBack = mustRockBack(d.dir, prev_.rollDeg);

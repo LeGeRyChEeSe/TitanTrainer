@@ -38,6 +38,9 @@
 310 RCDATA "..\\drills\\previews\\titan_3_turn.mp4"
 311 RCDATA "..\\drills\\previews\\titan_4_longest.mp4"
 
+// What is next, for a player without a connection (see Roadmap.h).
+401 RCDATA "..\\docs\\roadmap.json"
+
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION VERSION_MAJOR,VERSION_MINOR,VERSION_PATCH,0
  PRODUCTVERSION VERSION_MAJOR,VERSION_MINOR,VERSION_PATCH,0

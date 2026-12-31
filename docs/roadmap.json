@@ -10,6 +10,14 @@
   },
   "items": [
     {
+      "en": "New lessons made from the clips you share.",
+      "fr": "De nouvelles leçons créées à partir des clips que tu partages.",
+      "es": "Nuevas lecciones creadas a partir de los clips que compartes.",
+      "de": "Neue Lektionen aus den Clips, die du teilst.",
+      "it": "Nuove lezioni create a partire dalle clip che condividi.",
+      "pt": "Novas lições criadas a partir dos clipes que você compartilha."
+    },
+    {
       "en": "Several players in Free Play, each with their own lessons.",
       "fr": "Plusieurs joueurs en jeu libre, chacun avec ses propres leçons.",
       "es": "Varios jugadores en juego libre, cada uno con sus propias lecciones.",
@@ -18,12 +26,12 @@
       "pt": "Vários jogadores no jogo livre, cada um com as próprias lições."
     },
     {
-      "en": "Record a mechanic you can do and share it, to suggest a lesson.",
-      "fr": "Enregistrer une mécanique que tu maîtrises et la partager, pour proposer une leçon.",
-      "es": "Grabar una mecánica que domines y compartirla, para proponer una lección.",
-      "de": "Eine Mechanik, die du beherrschst, aufnehmen und teilen, um eine Lektion vorzuschlagen.",
-      "it": "Registrare una meccanica che sai fare e condividerla, per proporre una lezione.",
-      "pt": "Gravar uma mecânica que você domina e compartilhar, para sugerir uma lição."
+      "en": "Create your own lessons in the game, from what you recorded.",
+      "fr": "Créer tes propres leçons dans le jeu, à partir de ce que tu as enregistré.",
+      "es": "Crear tus propias lecciones en el juego, a partir de lo que has grabado.",
+      "de": "Eigene Lektionen im Spiel erstellen, aus dem, was du aufgenommen hast.",
+      "it": "Creare le tue lezioni nel gioco, a partire da ciò che hai registrato.",
+      "pt": "Criar suas próprias lições no jogo, a partir do que você gravou."
     },
     {
       "en": "Dash and speed lessons: speedflip, wavedash, wall dash, zap dash, curve dash.",

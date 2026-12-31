@@ -16,6 +16,8 @@
 #include <cstdint>
 #include <cstring>
 #include <deque>
+#include <fstream>
+#include <iterator>
 #include <list>
 #include <map>
 #include <mutex>
@@ -34,6 +36,9 @@ namespace {
 constexpr int kVideoOffset = 100; // from the still to its video
 constexpr size_t kAhead = 8;      // pictures decoded in advance: enough to go back to the start unnoticed
 constexpr size_t kMaxVideos = 4;  // the one that plays and those that are stopping
+constexpr size_t kMaxFiles = 10;  // the same for the player's own, that play together
+constexpr size_t kMaxFileSize = 32 << 20;
+constexpr double kForget = 0.4;   // seconds without being drawn
 
 struct Texture {
     UINT width = 0, height = 0;
@@ -77,6 +82,8 @@ struct Frame { double at = 0.0; std::vector<uint8_t> pixels; };
 
 struct Video {
     int id = 0;
+    std::filesystem::path file; // instead of the id
+    double asked = 0.0;
     UINT width = 0, height = 0;
     std::mutex mutex;
     std::condition_variable room;
@@ -91,6 +98,7 @@ struct Video {
 
 std::map<int, Still> stills;
 std::list<Video> videos; // the last one plays, the others are stopping
+std::list<Video> files;
 
 double Seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -173,9 +181,18 @@ void Play(Video& video) {
     MediaFoundation mf;
     const BYTE* data;
     UINT size;
-    if (!mf.ok || !Resource(video.id + kVideoOffset, data, size)) return;
+    std::vector<char> own; // read at once: the file can be deleted while it plays
+    if (!mf.ok) return;
+    if (!video.file.empty()) {
+        std::ifstream in(video.file, std::ios::binary);
+        own.assign(std::istreambuf_iterator<char>(in), {});
+        if (own.empty() || own.size() > kMaxFileSize) return;
+        data = reinterpret_cast<const BYTE*>(own.data());
+        size = static_cast<UINT>(own.size());
+    } else if (!Resource(video.id + kVideoOffset, data, size)) return;
     ComPtr<IStream> stream;
-    stream.Attach(SHCreateMemStream(data, size));
+    stream.Attach(SHCreateMemStream(data, size)); // a copy
+    std::vector<char>().swap(own);
     ComPtr<IMFByteStream> bytes;
     ComPtr<IMFAttributes> options;
     ComPtr<IMFSourceReader> reader;
@@ -220,13 +237,12 @@ void Play(Video& video) {
     }
 }
 
-void Start(int id) {
-    for (Video& v : videos) {
-        { std::lock_guard<std::mutex> lock(v.mutex); v.stop = true; }
-        v.room.notify_all();
-    }
-    Video& video = videos.emplace_back();
-    video.id = id;
+void End(Video& v) {
+    { std::lock_guard<std::mutex> lock(v.mutex); v.stop = true; }
+    v.room.notify_all();
+}
+
+void Begin(Video& video) {
     video.worker = std::thread([&video] {
         const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
         Play(video);
@@ -235,21 +251,8 @@ void Start(int id) {
     });
 }
 
-ImTextureID Moving(int id) {
-    for (auto it = videos.begin(); it != videos.end();) { // never wait for one that is still stopping
-        if (std::next(it) != videos.end() && it->done) { it->worker.join(); it = videos.erase(it); }
-        else ++it;
-    }
-    // One video at a time: two asked in the same frame would replace each other for ever, a thread each time.
-    static int frame = -1, playing = 0;
-    if (frame == ImGui::GetFrameCount() && playing != id) return nullptr;
-    frame = ImGui::GetFrameCount();
-    playing = id;
-    if (videos.empty() || videos.back().id != id) {
-        if (videos.size() >= kMaxVideos) return nullptr; // the picture, until the others have stopped
-        Start(id);
-    }
-    Video& video = videos.back();
+// The picture for now, from those decoded in advance.
+ImTextureID Picture(Video& video) {
     const double now = Seconds();
     Frame next;
     {
@@ -274,6 +277,26 @@ ImTextureID Moving(int id) {
     return video.picture.view.Get();
 }
 
+ImTextureID Moving(int id) {
+    for (auto it = videos.begin(); it != videos.end();) { // never wait for one that is still stopping
+        if (std::next(it) != videos.end() && it->done) { it->worker.join(); it = videos.erase(it); }
+        else ++it;
+    }
+    // One video at a time: two asked in the same frame would replace each other for ever, a thread each time.
+    static int frame = -1, playing = 0;
+    if (frame == ImGui::GetFrameCount() && playing != id) return nullptr;
+    frame = ImGui::GetFrameCount();
+    playing = id;
+    if (videos.empty() || videos.back().id != id) {
+        if (videos.size() >= kMaxVideos) return nullptr; // the picture, until the others have stopped
+        for (Video& v : videos) End(v);
+        Video& video = videos.emplace_back();
+        video.id = id;
+        Begin(video);
+    }
+    return Picture(videos.back());
+}
+
 } // namespace
 
 namespace Preview {
@@ -291,13 +314,33 @@ ImTextureID Get(int id, bool moving) {
     return still.picture.view.Get();
 }
 
-void Shutdown() {
-    for (Video& v : videos) {
-        { std::lock_guard<std::mutex> lock(v.mutex); v.stop = true; }
-        v.room.notify_all();
+ImTextureID File(const std::filesystem::path& file, float& shape) {
+    const double now = Seconds();
+    Video* found = nullptr;
+    for (auto it = files.begin(); it != files.end();) {
+        if (it->file == file && !it->stop) { found = &*it; it->asked = now; }
+        else if (now - it->asked > kForget && !it->stop) End(*it);
+        if (it->stop && it->done) { it->worker.join(); it = files.erase(it); } // never wait for one that is still stopping
+        else ++it;
     }
-    for (Video& v : videos) if (v.worker.joinable()) v.worker.join();
-    videos.clear();
+    if (!found) {
+        if (files.size() >= kMaxFiles) return nullptr;
+        found = &files.emplace_back();
+        found->file = file;
+        found->asked = now;
+        Begin(*found);
+    }
+    const ImTextureID picture = Picture(*found);
+    if (picture) shape = static_cast<float>(found->picture.width) / found->picture.height;
+    return picture;
+}
+
+void Shutdown() {
+    for (auto* list : { &videos, &files }) {
+        for (Video& v : *list) End(v);
+        for (Video& v : *list) if (v.worker.joinable()) v.worker.join();
+        list->clear();
+    }
     for (auto& [id, still] : stills) if (still.worker.joinable()) still.worker.join();
     stills.clear();
 }

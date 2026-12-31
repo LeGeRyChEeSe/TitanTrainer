@@ -21,13 +21,13 @@ enum class Str {
 inline std::atomic<int> current{ 0 };
 inline std::atomic<bool> keyboard{ false }; // the player is on keyboard: say "keys" where a controller has a stick
 
-inline const char* Raw(Str s) {
+inline const char* Raw(Str s, int language = -1) { // -1: the one of the player
     static const char* const table[][kCount] = {
 #define S(key, ...) { __VA_ARGS__ },
 #include "LangStrings.inc"
 #undef S
     };
-    return table[static_cast<int>(s)][current];
+    return table[static_cast<int>(s)][language < 0 ? current.load() : language];
 }
 
 inline std::string Tr(Str s, const std::string& a = "", const std::string& b = "", const std::string& c = "") {

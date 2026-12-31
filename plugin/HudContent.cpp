@@ -33,6 +33,7 @@ void Say(HudState& h, const std::string& text, Tone tone) {
 
 std::string MissText(const DashCoach::Coach& c, const Drill& d) {
     using DashCoach::Fault;
+    if (c.lostOnNose()) return Tr(Str::StickSoon, DirText(Dir::F));
     switch (c.fault) {
     case Fault::TooEarly: return Tr(Str::MissEarly);
     case Fault::TooFlat: return Tr(Str::MissFlat, Num(d.leanMin), Num(d.leanMax));
@@ -42,6 +43,8 @@ std::string MissText(const DashCoach::Coach& c, const Drill& d) {
     case Fault::WrongDirection: return Tr(Str::MissWrongWay, DirText(c.dashes[c.faultDash].dir), DirText(c.dashes[c.faultDash].expected));
     case Fault::NoTurn: return Tr(Str::MissNoTurn, DirText(c.turnSide() < 0 ? Dir::L : Dir::R));
     case Fault::FlippedOver: {
+        if (c.rolledOnNose()) return Tr(Str::MissRollNose, DirText(c.dashes[0].expected));
+        if (c.rolledOnDrift()) return Tr(Str::MissRollStick, DirText(c.dashes[c.faultDash].expected), Num(c.dashes[c.faultDash].drift));
         if (c.rolledTooSoonInTurn()) return Tr(Str::MissRollLevel);
         const Dir last = c.dashes[c.faultDash].dir;
         if (c.pressedBeforeRockBack) return Tr(Str::MissRollSoon, DirText(last == Dir::L ? Dir::R : Dir::L));
@@ -63,19 +66,21 @@ std::string ReviewText(const DashCoach::Coach& c, const Drill& d, const std::str
     std::string title;
     const std::string slides = Numbers(c.slidesMissed()), turn = DirText(c.turnSide() < 0 ? Dir::L : Dir::R);
     if (c.succeeded()) {
-        if (!c.steerMissed()) return Tr(c.turnSide() != 0.0f ? Str::NoSlideTurn : Str::NoSlide, slides);
+        if (!c.steerMissed() && !c.noseSoon) return Tr(c.turnSide() != 0.0f ? Str::NoSlideTurn : Str::NoSlide, slides);
         title = Tr(Str::Almost);
     } else {
         const std::string main = MissText(c, d);
         const size_t cut = main.find('|');
         title = main.substr(0, cut);
-        if (c.fault != DashCoach::Fault::TooFlat || leanWas.empty()) lines.push_back(main.substr(cut + 1)); // the lean says it better
+        const bool lean = !leanWas.empty() && !c.lostOnNose(); // the nose changes it
+        if (c.fault != DashCoach::Fault::TooFlat || !lean) lines.push_back(main.substr(cut + 1)); // the lean says it better
         if (c.fault == DashCoach::Fault::TooEarly && c.dashes[c.faultDash].dir != c.dashes[c.faultDash].expected) {
             const std::string way = Tr(Str::MissWrongWay, DirText(c.dashes[c.faultDash].dir), DirText(c.dashes[c.faultDash].expected));
             lines.push_back(way.substr(way.find('|') + 1));
         }
-        if (!leanWas.empty()) lines.push_back(leanWas);
+        if (lean) lines.push_back(leanWas);
     }
+    if (c.noseSoon && !c.rolledOnNose() && !c.lostOnNose()) lines.push_back(Tr(Str::MissNose, DirText(Dir::F)));
     if (c.steerMissed()) lines.push_back(Tr(Str::MissSteer, turn));
     if (!slides.empty()) lines.push_back(Tr(Str::MissSlide, slides));
     std::string text = title + "|";
@@ -206,6 +211,14 @@ std::string TitanTrainer::WithKeys(std::string t) const {
 void TitanTrainer::UpdateHud() {
     HudState h;
     h.menuHint = inFreeplay_ && !running_ && !gameWrapper->IsPaused();
+    h.rec.on = recording_ && h.menuHint;
+    h.rec.seconds = static_cast<float>(take_.size()) / Rec::kRate;
+    h.rec.tries = takeTries_;
+    if ((h.menuHint || playing_) && Now() < recNoteUntil_) h.rec.note = recNote_;
+    if (playing_) {
+        h.menuHint = false;
+        h.play = { !gameWrapper->IsPaused(), export_ != Export::None, playMoving_, playAt_, shown_.from, shown_.to, static_cast<int>(shown_.samples.size()), playRate_, shown_.name, tries_ };
+    }
     h.visible = running_ && !library_.empty() && !gameWrapper->IsPaused();
     const std::string* k = drive_[usingPad_];
     h.keys = { Ui::KeyToken(k[DriveJump]), Ui::KeyToken(k[DriveSlide]), Ui::KeyToken(k[DriveGas]), LeanKeys(Dir::R, true) };
@@ -328,7 +341,7 @@ void TitanTrainer::FillPracticeHud(HudState& h, const Drill& d) {
         State st = State::Idle;
         if (i < coach_.dashes.size()) {
             const auto& r = coach_.dashes[i];
-            st = !r.good() || r.dir != r.expected ? State::Bad : r.slideMissed ? State::Partial : State::Good;
+            st = !r.good() || r.dir != r.expected ? State::Bad : r.slideMissed || (i == 0 && coach_.noseSoon) ? State::Partial : State::Good;
         } else if (i == coach_.dashes.size() && leaned && (steered || !turning)) st = over ? State::Bad : State::Current;
         h.tiles.push_back({ Icon::Dash, coach_.plan[i], st });
     }
@@ -347,6 +360,9 @@ void TitanTrainer::FillPracticeHud(HudState& h, const Drill& d) {
     } else if (!jumped) {
         h.icon = Icon::Jump;
         Say(h, Tr(Str::DoJump, DirText(lean)), Tone::Info);
+    } else if (!dashed && !coach_.landed && !coach_.cue && live_.DodgeForward > 0.5f && coach_.pushTicks >= DashCoach::kNoseTicks / 2) {
+        h.icon = Icon::None;
+        Say(h, Tr(Str::StickSoon, DirText(Dir::F)), Tone::Bad);
     } else if (next == Dir::None) {
         Say(h, Tr(Str::LandIt), Tone::Good);
         if (turning) h.detail.clear();

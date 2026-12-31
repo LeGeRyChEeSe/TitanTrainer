@@ -1,0 +1,5 @@
+*
+!recordings/ttr.py
+!server/api.py
+!server/store.py
+!server/admin.py

@@ -9,9 +9,14 @@
 #include "DrillData.h"
 #include "Lang.h"
 #include "Look.h"
+#include "Recording.h"
+#include "Roadmap.h"
+#include "Share.h"
 
 #include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <memory>
 #include "imgui.h"
 
 #include <atomic>
@@ -23,6 +28,7 @@
 #include <vector>
 
 #include "version.h"
+#include "Web.h"
 #define TITAN_TRAINER_REPO "LeGeRyChEeSe/TitanTrainer"
 
 enum class Phase {
@@ -34,7 +40,7 @@ enum class Phase {
 
 
 // Everything the player can put on another key or button (Input.cpp: kActions, same order).
-enum class Action { Lessons, Switch, Left, Right, NavUp, NavDown, NavLeft, NavRight, Accept, Back, PrevTab, NextTab, MenuLook, MenuKeys, MenuLang, MenuNews, Warnings, Hide, Usual, Smaller, Bigger, Home, Count };
+enum class Action { Lessons, Switch, Left, Right, NavUp, NavDown, NavLeft, NavRight, Accept, Back, PrevTab, NextTab, MenuLook, MenuKeys, MenuLang, MenuNews, MenuPeople, Warnings, Hide, Usual, Smaller, Bigger, ShowPlayer, MovePlayer, SeekFine, SeekFast, Home, Record, Count };
 constexpr int kActionCount = static_cast<int>(Action::Count);
 
 // Name of a key or button for the player, on their own controller.
@@ -83,6 +89,8 @@ struct HudState {
     bool showInputs = true, hasTarget = false, hasYou = false;
     Pad target, you;
     bool listOpen = false;
+    struct { bool on = false; float seconds = 0; int tries = 1; std::string note; } rec;
+    struct { bool on = false, video = false, moving = false; double at = 0; int from = 0, to = 0, count = 0; float rate = 1; std::string name; std::shared_ptr<const std::vector<int>> tries; } play;
     bool shared[4] = {};       // lesson actions whose key also drives, same order as Action
     std::string conflict;
 };
@@ -136,17 +144,28 @@ private:
     // Menu navigation (Input.cpp). While the menu or the lesson list is open, nothing reaches the car or the ball.
     // Same order as Action::NavUp... Those after the tabs are shortcuts (QuickKey): the buttons at the top of the
     // menu, then what the display page does most. The page decides which ones count.
-    enum class Nav { Up, Down, Left, Right, Accept, Back, PrevTab, NextTab, MenuLook, MenuKeys, MenuLang, MenuNews, Warnings, Hide, Usual, Smaller, Bigger };
+    enum class Nav { Up, Down, Left, Right, Accept, Back, PrevTab, NextTab, MenuLook, MenuKeys, MenuLang, MenuNews, MenuPeople, Warnings, Hide, Usual, Smaller, Bigger, ShowPlayer, MovePlayer };
     static constexpr int kNavCount = 8;
-    static constexpr Nav kQuick[] = { Nav::MenuLook, Nav::MenuKeys, Nav::MenuLang, Nav::MenuNews, Nav::Warnings, Nav::Hide, Nav::Usual, Nav::Smaller, Nav::Bigger };
+    static constexpr Nav kQuick[] = { Nav::MenuLook, Nav::MenuKeys, Nav::MenuLang, Nav::MenuNews, Nav::MenuPeople, Nav::Warnings, Nav::Hide, Nav::Usual, Nav::Smaller, Nav::Bigger, Nav::ShowPlayer, Nav::MovePlayer };
     // Where the ball and the car were when the menu opened (OnVehicleInput)
     struct Frozen { Vector at{}, speed{}, spin{}; Rotator rot{}; bool set = false; };
     static void Hold(Frozen& f, ActorWrapper a);
     static void Release(Frozen& f, ActorWrapper a);
     Frozen heldBall_, heldCar_;
     int heldBallCam_ = -1; // the same for the camera that follows the ball: 0 or 1, -1 while the menu is closed
-    bool UiOpen() const { return menuVisible_ || listOpen_; }
+    bool UiOpen() const { return menuVisible_ || listOpen_ || playing_; }
+    void CloseUi();
     void OnKey(void* params);
+    std::set<int> swallowed_;                   // keys whose press the game did not see
+    void ParkBinds(bool give = false);          // give: all of them back
+    void RecoverBinds(bool last = false);
+    std::string BindOf(const std::string& key) const;
+    std::filesystem::path ParkFile() const { return takesDir_.parent_path() / "shortcuts.txt"; }
+    std::map<std::string, std::string> parked_; // BakkesMod shortcuts put aside: key, command
+    std::map<std::string, std::string> recovered_; // the same, from a session that ended badly
+    std::filesystem::file_time_type parkedSince_{};
+    std::string parkState_;
+    double parkAgain_ = 0.0;
     bool MenuKeyReleased();
     bool UiCloseKeyDown() const;
     void UpdateNav();
@@ -170,6 +189,7 @@ private:
     void RegisterKeys();
     std::string KeyOf(Action a, bool pad) const;
     bool UiKeyPressed(Action a, bool repeat) const;
+    int UiKeyDown(Action a) const;
     bool UsedInMenu(const std::string& key, bool pad) const;
     void SetKey(int action, bool pad, int key);
     void ResetKeys();
@@ -178,6 +198,9 @@ private:
     void RemoveBinds(bool pad);
     void RefreshBinds();
     void DefaultShortcut();
+    void DefaultRecordKeys();
+    void SwitchRecordMode(bool pad);
+    int MenuKey() const; // of the keyboard, index in Keys()
     void RefreshGameKeys();
     std::string LeanKeys(DashCoach::Dir side, bool brief = false) const;
     std::string StickKeys(DashCoach::Dir d) const;
@@ -198,6 +221,122 @@ private:
     void PoseCar(CarWrapper car, const TitanTrainerData::DrillFrame& f, bool keepVelocity);
     void PosePlayback(CarWrapper car, float t, float rate, float ahead, float side);
     void ParkBall();
+
+    // Mechanics recorded by the player (Recorder.cpp)
+    struct Saved { std::filesystem::path path; Rec::Take info; size_t bytes = 0; bool film = false; }; // without the samples; film: its moving picture is there
+    void LoadTakes();
+    void ToggleRecording();
+    void StopRecording();
+    void KeepLast();
+    bool SaveTake(const std::vector<Rec::Sample>& samples);
+    bool AddTake(Rec::Take& t, Lang::Str name);
+    void Describe(Rec::Take& t);
+    void StartFile();
+    void WriteJournal();
+    void RecoverTake();
+    void MakeClip();
+    static bool LoadTake(const std::filesystem::path& path, Rec::Take& out);
+    void RenameTake(const std::filesystem::path& path, const std::string& name);
+    void DeleteTake(const std::filesystem::path& path);
+    void RecordTick(CarWrapper car, const ControllerInput& in);
+    void ForgetLast();
+    void PlayTake(const std::filesystem::path& path, int from = -1);
+    void MoveEdge(bool end, int tick);
+    void SeekFrame();
+    static int BallCam(CarWrapper car);          // 1 ball, 0 car, -1 unknown
+    static void SetBallCam(CarWrapper car, int on);
+    void RecordButton();
+    bool MenuKeyDown() const;
+    // The key that records: pressed, or held. It can be the one that opens the menu, then always held: a short press opens the menu.
+    bool RecordShared(bool pad) const;
+    bool RecordHeld(bool pad) const { return recordHold_[pad] || RecordShared(pad); }
+    bool RecordKeyDown(bool pad) const;
+    static bool KeyDown(int key); // index in Keys(), keyboard and mouse
+    void StopPlaying(bool backToMenu);
+    void PlayTick(CarWrapper car, ControllerInput& input);
+    void PlayerKey(Nav n);
+    void SeekTake(double tick);
+    void ExportTake(const std::filesystem::path& path);
+    void ExportFrame();
+    void EndExport();
+    void VideoNote(const std::string& text, bool bad);
+    static std::filesystem::path VideoFolder();
+    static void OpenVideos();
+    // Better graphics during a video, then the player's own again.
+    std::filesystem::path GraphicsPath() const;
+    void RaiseGraphics();
+    void RestoreGraphics();
+    static void FilmPicture();
+    void Show(CarWrapper car, const Rec::Take& t, double at, float rate, ControllerInput& input);
+    // Moving pictures of the clips for the list: while it is open, the game plays those that have none behind the menu,
+    // one after the other, and films itself. They stay on this PC, beside the recordings.
+    void FilmFrame();
+    bool FilmTick(CarWrapper car, ControllerInput& input);
+    void CloseGoals(ServerWrapper game);
+    void OpenGoals(bool now = false);
+    std::set<uintptr_t> closedGoals_;
+    Vector leftBall_{}; // where the recording last put the ball
+    void EndFilm(bool keep);
+    void FilmSpeed(float speed);
+    void DrawFilm(ImVec2 a, ImVec2 b, const Saved& take, float round, float zoom = 1.0f);
+    std::filesystem::path FilmPath(const std::filesystem::path& take) const { return takesDir_.parent_path() / "previews" / take.filename().replace_extension(".mp4"); }
+    struct { bool on = false, moving = false, started = false, cancelled = false; std::filesystem::path path; Rec::Take take; double at = 0.0, since = 0.0; double last = 0.0, step = 1.0 / 60; float speed = 1.0f; } film_; // game thread
+    std::atomic<double> filmClock_{ 0.0 }; // seconds of the clip already shown
+    std::atomic<bool> filming_{ false };
+    std::set<std::filesystem::path> filmFailed_; // guarded by uiMutex_, as the next ones
+    std::filesystem::path filmWanted_, filmNow_;
+    double filmAsked_ = 0.0;                     // last time the list wanted one
+    float filmDone_ = 0.0f;                      // 0 to 1
+    std::filesystem::path takesDir_;
+    std::vector<Saved> takes_;                // guarded by uiMutex_, the latest first
+    int takeSelected_ = 0;                    // -1: gone, back to the list
+    std::vector<Rec::Sample> take_, kept_;    // kept_: the last seconds, starting at keptAt_
+    size_t keptAt_ = 0;
+    int takeTries_ = 1;                       // in take_
+    size_t takeTryAt_ = 0;
+    uintptr_t recCar_ = 0;
+    std::string recNote_;                     // guarded by uiMutex_
+    double recNoteUntil_ = 0.0;
+    std::atomic<bool> recording_{ false }, playing_{ false };
+    std::atomic<bool> openTakes_{ false };    // the menu opens on the recordings
+    std::atomic<int> keptTicks_{ 0 };
+    Rec::Take shown_;                         // being played, game thread
+    std::filesystem::path shownPath_;
+    std::shared_ptr<const std::vector<int>> tries_; // where they start in shown_
+    bool playMoving_ = false;
+    std::filesystem::path clipPath_, clipSource_; // the last clip made and where it comes from, guarded by uiMutex_
+    int clipSourceAt_ = 0;
+    std::atomic<int> keySeek_{ 0 };           // arrow held on the keyboard: -1, 0 or 1
+    std::atomic<bool> keyFine_{ false }, keyFast_{ false }, padFine_{ false }, padFast_{ false };
+    double seekSince_ = 0.0, seekLast_ = 0.0;
+    bool seekMoving_ = false, seekResume_ = false; // seekResume_: it was playing before
+    std::atomic<bool> padMenuDown_{ false };  // the button that opens the menu
+    bool ignoreMenuKey_ = false;
+    std::atomic<bool> recordHold_[2] = { false, true }; // tt_key_record_hold, tt_pad_record_hold
+    std::atomic<bool> padRecordDown_{ false };
+    struct { bool on = false, pad = false, shared = false; double since = 0.0; } recPress_; // the key is down, game thread
+    bool recWait_ = false;                    // it has recorded and is still down
+    double recUsed_ = 0.0, menuAsked_ = 0.0;  // the same key also asks for the menu, on every repeat
+    std::atomic<float> recHold_{ 0.0f };      // how far it has been held, 0 to 1
+    std::atomic<bool> playerHidden_{ false }, playerMoving_{ false }; // nothing drawn over the game / the window is being placed
+    std::atomic<double> hiddenAt_{ 0.0 };
+    bool playerLong_ = false;                 // it also shows the bar of a long recording
+    struct { bool on = false, sizing = false; ImVec2 grab{}, from{}; float flip = 0.0f, size = 1.0f; } playerDrag_;
+    double nudgedAt_ = 0.0;
+    int nudges_ = 0;
+    std::atomic<double> recBegan_{ -99.0 };       // when the player started the recording
+    std::atomic<bool> recNoteBad_{ false };
+    double playAt_ = 0.0;                     // tick
+    enum class Export { None, Settling, Starting, Playing, Finishing };
+    std::atomic<Export> export_{ Export::None }; // the recording that is played also goes to a video
+    double exportUntil_ = 0.0, exportSince_ = 0.0;
+    bool exportCancelled_ = false;
+    std::filesystem::path exportFile_;
+    std::atomic<int> videoSize_{ 1080 };         // lines, 0 as the screen
+    std::atomic<bool> videoBest_{ true }, videoSound_{ true };
+    std::string videoNote_;                      // how the last one went; guarded by uiMutex_
+    bool videoNoteBad_ = false;
+    float playRate_ = 1.0f;
 
     // Demo car: a clone of the player's car that drives the recording beside them during practice
     void ManageGhost();
@@ -224,14 +363,85 @@ private:
     void DrawHud(const HudState& h);
     void DrawLessonPicker(Actions& todo);
     void DrawMenu(Actions& todo);
-    enum class Page { Packs, Clips, Lessons, Lesson, Keys, Look, Layout }; // Packs and Clips are the two tabs
+    enum class Page { Packs, Clips, Lessons, Lesson, Takes, Take, Video, Share, Shared, Keys, Look, People, Layout }; // Packs, Clips and Takes are the tabs
     struct Pack { std::string id, name, summary; std::vector<int> drills; };
     std::vector<Pack> Packs() const; // in the order of the lessons
     void OpenPage(Page page);
     void StepLesson(int by); // to the next or previous one of its pack
     void DrawPacks(float width);
+    void DrawVideo(Actions& todo, float width);
+    void DrawExport(const HudState& h, Actions& todo);
+    void DrawShare(Actions& todo, float width);
+    void DrawShared(Actions& todo, float width);
+    void DrawPeople(float width);
+
+    // Clips sent to the plugin's developer (Sharing.cpp)
+    std::filesystem::path BookPath() const;
+    void LoadBook();
+    void SaveBook();
+    const Share::Clip* SharedOf(const std::filesystem::path& take) const;
+    void ShareNote(Lang::Str text, bool bad);
+    void ShareTake(const std::filesystem::path& take, const std::string& name, const std::string& note, const std::string& nick, int difficulty);
+    void Unshare(const std::string& id);
+    void NickGone(); // no clip here gives it any more
+    void UnshareTake(const std::filesystem::path& take); // deleted before it left
+    static void OpenPrivacy();
+    void ShareFrame();
+    void ShareAnswer(const Web::Reply& r);
+    Share::Book book_;                        // guarded by uiMutex_, as the next ones
+    enum class Call { None, Door, Send, Delete, Nick, Rename, Status, Board } call_ = Call::None; // what shareWeb_ is asking; written by the game thread
+    std::string callClip_, shareDelete_, shareNote_;
+    bool shareNickOff_ = false, shareNoteBad_ = false;
+    std::string nickAsk_, nickNote_;          // the nickname to ask for; what went wrong, beside the text box
+    char nickText_[140] = {};
+    bool nickOpen_ = false;                   // the text box to change it
+    double shareSeen_ = -10.0, shareListSeen_ = -10.0, shareNoteUntil_ = 0.0; // the pages are open
+    Share::Door door_;                        // written by the game thread, the only one to read it
+    enum class DoorState { Unknown, Open, Closed, NoAnswer };
+    std::atomic<DoorState> doorState_{ DoorState::Unknown };
+    Share::Board board_;                          // guarded by uiMutex_, as the next one
+    double boardSeen_ = -9.0;                     // last time a page showed it: only then is it asked for
+    double nextBoard_ = 0.0;                      // game thread
+    std::atomic<DoorState> boardState_{ DoorState::Unknown }; // Open: read
+    double nextDoor_ = 0.0, nextStatus_ = 0.0, lastStatus_ = -1000.0; // game thread
+    Web shareWeb_;                            // game thread
+    struct { std::filesystem::path take; char name[260] = {}, note[820] = {}, nick[140] = {}; int difficulty = 0; bool agreed = false; } form_; // Page::Share
     void DrawTabs(float width);
-    void OpenTab(bool clips);
+    int Tab() const; // 0 lessons, 1 clips, 2 recordings
+    void OpenTab(int tab);
+    void DrawTakes(Actions& todo, float width);
+    void DrawTake(Actions& todo, float width);
+    void DrawRecording(const HudState& h);
+    void DrawPlayer(const HudState& h, Actions& todo);
+    void DrawHiddenPlayer(const HudState& h, Actions& todo);
+    float PlayerScale() const;
+    ImVec2 PlayerSize() const;
+    ImVec2 PlacePlayer(); // its top left corner
+    void PutPlayer(ImVec2 corner, bool snap);
+    void DragPlayer(ImVec2 mouse);
+    void NudgePlayer(Nav n);
+    bool typing_ = false;                     // in a text box: letters are not shortcuts
+    // The keyboard on the screen, for a controller. Render thread.
+    struct Osk {
+        std::atomic<bool> open{ false };
+        std::string title, text;
+        size_t at = 0;                        // where the next letter goes, in bytes
+        int row = 1, col = 0, most = 0, page = 0; // most: letters
+        bool shift = false;
+        std::function<void(Actions&, const std::string&)> done;
+    } osk_;
+    void OpenOsk(const std::string& title, const std::string& text, int most, std::function<void(Actions&, const std::string&)> done);
+    void OskKey(Nav n, Actions& todo);
+    void OskPress(int row, int col, Actions& todo);
+    void OskInsert(const std::string& letter);
+    void OskErase();
+    void OskMove(int by);
+    void DrawOsk(Actions& todo, ImVec2 menu, ImVec2 size);
+    void DrawSteps(float width, int current);
+    bool DrawField(const char* id, const char* title, char* text, size_t size, int letters, float width); // true: the player is done with it
+    char* fieldDone_ = nullptr;               // written with the on-screen keyboard
+    char takeName_[260] = {};                 // the text box of Page::Take, and whose name it is
+    std::filesystem::path takeNamed_;
     void DrawPackLessons(float width);
     void DrawLessonPage(Actions& todo, ImVec2 size);
     void DrawLessonDetails(Actions& todo, float width);
@@ -277,6 +487,8 @@ private:
     std::vector<int> demoSlideMissed_;          // steps
     void JudgeDemoSlide(int step, bool atPress);
     int attemptTick_ = 0;
+    float demoPush_ = 0.0f;       // ticks of the demo with the stick forward before the first dash, which must not be
+    bool demoRelease_ = false;    // so it must be let go of before the demo goes on
     std::string demoError_;       // shown after a wrong input in the guided demo
     bool demoDone_ = false;       // the guided demo is over, and something was missing: wait for a key
     uintptr_t ghost_ = 0;
@@ -338,7 +550,14 @@ private:
     std::atomic<bool> conflictsShown_{ true };              // tt_conflicts
     std::atomic<bool> newsUnseen_{ false };                 // just updated: opening the menu shows what is new first (tt_news_seen)
     bool newsOpen_ = false;                                 // a small window of its own, in place of the menu until it is closed
-    int newsTab_ = 0;                                       // 0: what is new, 1: ideas
+    int newsTab_ = 0;                                       // 0: what is new, 1: what is next
+    void OpenNews(int tab);
+    void LoadRoadmap();
+    void UpdateRoadmap();
+    Web web_;
+    double nextRoadmap_ = 0.0;
+    Roadmap roadmap_;                                       // guarded by uiMutex_
+    std::atomic<bool> roadmapUnseen_{ false };              // it has changed since the player last read it (tt_roadmap_seen)
     std::atomic<bool> homeWanted_{ true };                  // tt_menubutton
     double homeSince_ = 0.0;                  // since when the main menu is in front, 0 if it is not
     bool atRoot_ = false;
@@ -352,6 +571,7 @@ private:
     double afterLoadingAt_ = 0.0, afterLoadingBy_ = 0.0;
     double nextToggle_ = 0.0;
     int menuSelected_ = 0;
+    bool lessonShared_ = false;                  // the lesson was opened from the shared clips: back goes there
     Page page_ = Page::Packs, pageBefore_ = Page::Packs; // pageBefore_: where the keys or display page was opened from
     int menuFrame_ = -10; // ImGui frame the menu was last drawn in
     float uiScale_ = 1.0f, menuScale_ = 1.0f; // menuScale_: with the size the player chose for the menu
@@ -380,6 +600,7 @@ private:
     std::atomic<int> padStyle_{ 0 };          // tt_buttons: 0 detect, 1 PlayStation, 2 Xbox
     bool gamePad_ = false;                    // the game's own flag, to notice when it changes
     uintptr_t lastController_ = 0;
+    bool stickPushed_ = false;                // to notice when one starts to move
     double nextPadCheck_ = 0.0;
     bool padHeld_[4] = {};                    // menu directions held, same order as Nav
     int stickNav_ = -1, navDir_ = -1;         // Nav held on the left stick / being repeated, -1 for none
@@ -399,6 +620,7 @@ private:
     std::atomic<int> captureFor_{ kMenuShortcut }; // what the captured key is for: kMenuShortcut or an Action
     std::string bindKeyboard_, bindPad_, bindPending_, bindUsedBy_; // guarded by uiMutex_
     int bindPendingFor_ = kMenuShortcut;                            // guarded by uiMutex_
+    std::map<std::string, std::string> gameExtra_; // keys that do something else in Free Play (the ball, the camera), same guard
     std::map<std::string, std::string> gameKeys_; // driving key -> what the game does with it, guarded by uiMutex_
     // The driving keys of the game, [0] keyboard and mouse, [1] controller. Game thread only.
     enum Drive { DriveJump, DriveGas, DriveSlide, DriveRollLeft, DriveRollRight, DriveFreeRoll, DriveLeft, DriveRight, DriveForward, DriveBack, kDriveCount };

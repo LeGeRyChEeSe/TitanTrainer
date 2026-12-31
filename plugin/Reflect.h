@@ -13,7 +13,7 @@
 namespace Reflect {
 
 // Unreal object layout, 64-bit Rocket League.
-inline constexpr uintptr_t kIndex = 0x38, kName = 0x48, kClass = 0x50, kNext = 0x60, kSuper = 0x80, kChildren = 0x88, kOffset = 0x98;
+inline constexpr uintptr_t kIndex = 0x38, kName = 0x48, kClass = 0x50, kNext = 0x60, kSuper = 0x80, kChildren = 0x88, kOffset = 0x98, kMask = 0xC8;
 
 inline bool Peek(uintptr_t at, void* out, size_t n) {
     if (at < 0x10000) return false;
@@ -41,19 +41,35 @@ inline bool IsNamed(GameWrapper& game, uintptr_t object, const std::string& name
 
 inline bool IsClass(GameWrapper& game, uintptr_t object, const std::string& name) { return IsNamed(game, At<uintptr_t>(object + kClass), name); }
 
-// Offset of a property, looked up in the object's class and its parents. 0 if there is none.
-inline int PropertyOffset(GameWrapper& game, uintptr_t object, const std::string& name) {
-    static std::map<std::pair<uintptr_t, std::string>, int> known; // looking one up is slow
-    const auto [it, added] = known.try_emplace({ At<uintptr_t>(object + kClass), name }, 0);
+// A property, looked up in the object's class and its parents. 0 if there is none.
+inline uintptr_t Property(GameWrapper& game, uintptr_t object, const std::string& name) {
+    static std::map<std::pair<uintptr_t, std::string>, uintptr_t> known; // looking one up is slow
+    const auto [it, added] = known.try_emplace({ At<uintptr_t>(object + kClass), name }, uintptr_t{});
     if (!added) return it->second;
     int guard = 0;
     for (uintptr_t c = At<uintptr_t>(object + kClass); c && guard < 50000; c = At<uintptr_t>(c + kSuper))
         for (uintptr_t m = At<uintptr_t>(c + kChildren); m && ++guard < 50000; m = At<uintptr_t>(m + kNext))
             if (IsNamed(game, m, name)) {
                 const int offset = At<int>(m + kOffset);
-                return it->second = offset > 0 && offset < 0x4000 ? offset : 0;
+                return it->second = offset > 0 && offset < 0x4000 ? m : 0;
             }
     return 0;
+}
+
+inline int PropertyOffset(GameWrapper& game, uintptr_t object, const std::string& name) {
+    const uintptr_t p = Property(game, object, name);
+    return p ? At<int>(p + kOffset) : 0;
+}
+
+// Sets a yes or no property. True: it had the other value.
+inline bool SetFlag(GameWrapper& game, uintptr_t object, const std::string& name, bool on) {
+    const uintptr_t p = Property(game, object, name);
+    if (!p || !IsClass(game, p, "BoolProperty")) return false;
+    const uint32_t mask = At<uint32_t>(p + kMask);
+    const uintptr_t at = object + At<int>(p + kOffset);
+    uint32_t bits = 0;
+    if (!mask || (mask & (mask - 1)) || !Peek(at, &bits, sizeof(bits)) || ((bits & mask) != 0) == on) return false;
+    return Poke(at, on ? bits | mask : bits & ~mask);
 }
 
 } // namespace Reflect

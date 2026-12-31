@@ -52,13 +52,20 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="CarPhoto.cpp" />
+    <ClCompile Include="Export.cpp" />
     <ClCompile Include="GameMenu.cpp" />
     <ClCompile Include="GhostLook.cpp" />
     <ClCompile Include="HudContent.cpp" />
     <ClCompile Include="Input.cpp" />
     <ClCompile Include="Preview.cpp" />
+    <ClCompile Include="Recorder.cpp" />
+    <ClCompile Include="Roadmap.cpp" />
+    <ClCompile Include="Share.cpp" />
+    <ClCompile Include="Sharing.cpp" />
+    <ClCompile Include="Web.cpp" />
     <ClCompile Include="TitanTrainer.cpp" />
     <ClCompile Include="TitanTrainerGUI.cpp" />
+    <ClCompile Include="VideoExport.cpp" />
     <ClCompile Include="imgui\imgui.cpp" />
     <ClCompile Include="imgui\imgui_additions.cpp" />
     <ClCompile Include="imgui\imgui_draw.cpp" />
@@ -75,12 +82,18 @@
     <ClInclude Include="Lang.h" />
     <ClInclude Include="LangStrings.inc" />
     <ClInclude Include="Look.h" />
+    <ClInclude Include="News.h" />
     <ClInclude Include="Reflect.h" />
+    <ClInclude Include="Roadmap.h" />
+    <ClInclude Include="Share.h" />
+    <ClInclude Include="Text.h" />
+    <ClInclude Include="Web.h" />
     <ClInclude Include="TitanTrainer.h" />
     <ClInclude Include="UiTheme.h" />
     <ClInclude Include="KeyIcons.h" />
     <ClInclude Include="Preview.h" />
     <ClInclude Include="version.h" />
+    <ClInclude Include="VideoExport.h" />
     <ClInclude Include="imgui\imconfig.h" />
     <ClInclude Include="imgui\imgui.h" />
     <ClInclude Include="imgui\imgui_additions.h" />

@@ -444,9 +444,10 @@ const POV pov{ at, Rotator{ (int)(std::atan2(d.Z, std::sqrt(d.X * d.X + d.Y * d.
         }
         Status(o.str());
     }
-    uintptr_t holdAt_ = 0; unsigned holdMask_ = 0, holdOld_ = 0; int holdVal_ = 0; double holdEnd_ = 0;
-    void Hold() { if (!holdAt_) return; unsigned w = At<unsigned>(holdAt_); const bool over = Now() > holdEnd_; w = (w & ~holdMask_) | (over ? holdOld_ : holdVal_ ? holdMask_ : 0u);
-        __try { *(unsigned*)holdAt_ = w; } __except (1) {} if (over) holdAt_ = 0; }
+    struct Held { uintptr_t at; unsigned mask, old; int val; double end; }; std::vector<Held> held_;
+    void Hold() { for (Held& h : held_) { unsigned w = At<unsigned>(h.at); w = (w & ~h.mask) | (Now() > h.end ? h.old : h.val ? h.mask : 0u); __try { *(unsigned*)h.at = w; } __except (1) {} }
+        Drop(); }
+    void Drop() { std::erase_if(held_, [](const Held& h) { return Now() > h.end; }); }
     void Poll() {
         Hold();
         double n = Now(); if (n < nextPoll_) return; nextPoll_ = n + 0.05;
@@ -461,7 +462,13 @@ const POV pov{ at, Rotator{ (int)(std::atan2(d.Z, std::sqrt(d.X * d.X + d.Y * d.
                 if (!gameWrapper->IsInOnlineGame() && std::all_of(m.begin(), m.end(), [](unsigned char c) { return std::isalnum(c) || c == '_'; })) gameWrapper->ExecuteUnrealCommand("start " + m + "?Game=TAGame.GameInfo_Tutorial_TA?Freeplay?");
             } else if (v == "tt") {
                 std::string r; std::getline(s, r); r.erase(0, r.find_first_not_of(' '));
-                if (r.rfind("tt_", 0) == 0) cvarManager->executeCommand(r, false);
+                if (r.rfind("tt_", 0) == 0 || r.rfind("bind ", 0) == 0 || r.rfind("unbind ", 0) == 0 || r == "writeconfig") cvarManager->executeCommand(r, false);
+            } else if (v == "match") { // match: an offline match, to test what must not work there
+                if (!gameWrapper->IsInOnlineGame()) gameWrapper->ExecuteUnrealCommand("start Stadium_P?Game=TAGame.GameInfo_Soccar_TA?Offline?");
+            } else if (v == "menu") { cvarManager->executeCommand("togglemenu titantrainer", false); // as F2 does, wherever we are
+            } else if (v == "where") { std::ostringstream o; o << "game=" << gameWrapper->IsInGame() << " online=" << gameWrapper->IsInOnlineGame() << " freeplay=" << gameWrapper->IsInFreeplay() << " training=" << gameWrapper->IsInCustomTraining() << " replay=" << gameWrapper->IsInReplay() << " speed=" << cvarManager->getCvar("sv_soccar_gamespeed").getFloatValue(); Status(o.str());
+            } else if (v == "goals") { // goals <0|1>: goal scoring in Free Play, until the next arena
+                int on = 0; s >> on; if (ServerWrapper g = gameWrapper->GetCurrentGameState(); gameWrapper->IsInFreeplay() && !g.IsNull()) { if (on) g.EnableGoalReset(); else g.DisableGoalReset(); }
             } else if (v == "bakkesbind") { // bakkesbind <key> [command]: without a command, removes it
                 std::string k, r; s >> k; std::getline(s, r); r.erase(0, r.find_first_not_of(' '));
                 r.empty() ? cvarManager->removeBind(k) : cvarManager->setBind(k, r);
@@ -487,6 +494,9 @@ const POV pov{ at, Rotator{ (int)(std::atan2(d.Z, std::sqrt(d.X * d.X + d.Y * d.
                 std::ofstream o(dir_ / "video.txt"); auto x = gameWrapper->GetSettings().GetVideoSettings();
                 o << "Vsync " << x.bVsync << "\nWeatherFX " << x.bShowWeatherFX << "\nLightShafts " << x.bShowLightShafts << "\nTranslucentArena " << x.bTranslucentArenaShaders << "\nLensFlares " << x.bShowLensFlares << "\nUncapped " << x.bUncappedFramerate << "\nWindowMode " << x.WindowMode << "\nResolution " << x.Resolution << "\nMaxFPS " << x.MaxFPS << '\n';
                 for (auto& [k, val] : x.VideoOptions) o << k << ' ' << val << '\n';
+            } else if (v == "ue") { // a command for the engine, offline only
+                std::string rest; std::getline(s, rest); while (!rest.empty() && (rest[0] == ' ')) rest.erase(0, 1);
+                if (!gameWrapper->IsInOnlineGame()) gameWrapper->ExecuteUnrealCommand(rest);
             } else if (v == "state") {
                 std::ostringstream o; o << "freeplay=" << gameWrapper->IsInFreeplay() << " online=" << gameWrapper->IsInOnlineGame()
                     << " paused=" << gameWrapper->IsPaused() << " cursor=" << gameWrapper->IsCursorVisible() << " map=" << gameWrapper->GetCurrentMap();
@@ -524,7 +534,7 @@ const POV pov{ at, Rotator{ (int)(std::atan2(d.Z, std::sqrt(d.X * d.X + d.Y * d.
             } else if (v == "ghostmat") { std::string w, k = "all"; s >> w >> k; GhostMat(w, k);
             } else if (v == "expr") { std::string w; s >> w; DumpExpr(w);
             } else if (v == "hold") { // hold <address> <offset> <mask> <0|1> <seconds>: keeps one bool property at a value, then puts it back
-                uintptr_t o; unsigned off, m; int val; double sec; s >> std::hex >> o >> off >> m >> std::dec >> val >> sec; holdAt_ = o + off; holdMask_ = m; holdVal_ = val; holdOld_ = At<unsigned>(holdAt_) & m; holdEnd_ = Now() + sec; Status("holding");
+                uintptr_t o; unsigned off, m; int val; double sec; s >> std::hex >> o >> off >> m >> std::dec >> val >> sec; const uintptr_t at = o + off; std::erase_if(held_, [&](const Held& h) { return h.at == at && h.mask == m; }); held_.push_back({ at, m, At<unsigned>(at) & m, val, Now() + sec }); Status("holding");
             } else if (v == "classes") { std::ofstream f(dir_ / "classes.txt"); std::map<uintptr_t, std::pair<int, uintptr_t>> h; auto pc = gameWrapper->GetPlayerController(); const uintptr_t g = GObjects(pc.memory_address), d = At<uintptr_t>(g); const int n = At<int>(g + 8);
                 for (int i = 0; i < n; ++i) if (const uintptr_t o = At<uintptr_t>(d + 8ull * i)) { auto& e = h[At<uintptr_t>(o + 0x50)]; ++e.first; e.second = o; }
                 for (auto& [c, e] : h) { f << Name(c) << ' ' << e.first << ' ' << std::hex << e.second << std::dec << " :"; for (uintptr_t q = At<uintptr_t>(c + 0x80); q > 0x10000; q = At<uintptr_t>(q + 0x80)) f << ' ' << Name(q); f << '\n'; } Status("done");
@@ -675,12 +685,6 @@ public:
         for (const char* e : { "Function TAGame.Camera_TA.UpdateCamera", "Function TAGame.PlayerController_TA.PlayerTick" })
             gameWrapper->HookEventPost(e, [this](std::string n) { ++camHits_[n]; Film(); Shoot(); });
         // Which controller the game thinks each press comes from (pads.txt): only the player's own number drives the car.
-        gameWrapper->HookEventWithCaller<ActorWrapper>("Function TAGame.GameViewportClient_TA.HandleKeyPress", [this](ActorWrapper, void* params, std::string) {
-            struct { int controller, key, number; unsigned char type; } k{};
-            if (!params) return;
-            std::memcpy(&k, params, sizeof(k));
-            if (k.type == 0) std::ofstream(dir_ / "pads.txt", std::ios::app) << k.controller << ' ' << gameWrapper->GetFNameByIndex(k.key) << '\n';
-        });
         gameWrapper->HookEventWithCaller<CarWrapper>("Function TAGame.Car_TA.SetVehicleInput",
             [this](CarWrapper c, void* p, std::string) { OnInput(c, p); });
         gameWrapper->RegisterDrawable([this](CanvasWrapper) { LogFrame(); }); // after the world ticked: what is really shown
@@ -691,6 +695,7 @@ public:
                     { "NumPadSix", "XboxTypeS_DPad_Right" }, { "NumPadFive", "XboxTypeS_A" }, { "NumPadZero", "XboxTypeS_B" }, { "NumPadOne", "XboxTypeS_RightThumbStick" } };
                 for (auto& [from, to] : map) if (k->key == gameWrapper->GetFNameIndexByString(from)) { k->key = gameWrapper->GetFNameIndexByString(to); k->gamepad = 1; break; }
             }
+            if (k->type == 0) std::ofstream(dir_ / "pads.txt", std::ios::app) << k->controller << ' ' << gameWrapper->GetFNameByIndex(k->key) << '\n';
             std::ofstream(dir_ / "keys.txt", std::ios::app) << gameWrapper->GetFNameByIndex(k->key) << " type " << (int)k->type << " amount " << k->amount << " pad " << k->gamepad << '\n'; });
         Status("loaded");
     }

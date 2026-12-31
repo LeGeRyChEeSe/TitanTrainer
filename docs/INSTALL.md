@@ -45,13 +45,13 @@ With the game open, click **Install** on [TitanTrainer's Modify page](https://mo
 ```
 `install.ps1` copies the DLL and adds `plugin load titantrainer` to `cfg\plugins.cfg`.
 
-Your progress is kept in `%APPDATA%\bakkesmod\bakkesmod\data\TitanTrainer`. Lesson files put in its `drills` folder are added to the list (see [DRILL_FORMAT.md](DRILL_FORMAT.md)).
+Your progress and your recordings are kept in `%APPDATA%\bakkesmod\bakkesmod\data\TitanTrainer`, and the videos you make in the `TitanTrainer` folder of your Windows videos. Lesson files put in its `drills` folder are added to the list (see [DRILL_FORMAT.md](DRILL_FORMAT.md)).
 
 ---
 
 ## Updating TitanTrainer
 
-If you installed it with the **Install** button of Modify, BakkesMod looks for a new version when the game starts and installs it by itself. Your settings and progress are kept, and the menu shows once what is new.
+If you installed it with the **Install** button of Modify, BakkesMod looks for a new version when the game starts and installs it by itself. Your settings, progress and recordings are kept, and the menu shows once what is new.
 
 If you copied the files by hand, BakkesMod does not update them. Run the built-in update script from the repository folder:
 
